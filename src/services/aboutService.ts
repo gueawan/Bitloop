@@ -30,7 +30,7 @@ export function getBundledAboutConfig(): AboutConfig {
   return {
     creatorName: 'Awan',
     bio: {
-      id: 'Halo! Aku Awan, pembuat Bitloop. Aplikasi ini kubuat supaya belajar koding terasa ringan, seru, dan praktis kapan saja tanpa iklan atau akun.',
+      id: 'Halo! Aku Awan, kubuat Bitloop supaya bisa membantu belajar koding tanpa berbayar.',
       en: 'Hi! I am Awan, the creator of Bitloop. I built this app so learning to code feels light, fun, and ready anytime without ads or accounts.',
     },
     subtext: {
