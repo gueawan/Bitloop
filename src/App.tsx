@@ -421,7 +421,7 @@ export default function App() {
     void (async () => {
       const [res] = await Promise.all([
         checkPublicGitHubUpdates({
-          manifestUrl: GITHUB_CONFIG.manifestUrl,
+          manifestUrl: GITHUB_CONFIG.aboutUrl,
           currentAppVersion: APP_SEMVER,
           currentContentVersion: contentVersionRef.current,
           timeoutMs: GITHUB_CONFIG.requestTimeoutMs,
@@ -1440,10 +1440,11 @@ export default function App() {
     setUpdateDialogState({ open: true, checking: true, result: null });
     const [res] = await Promise.all([
       checkPublicGitHubUpdates({
-        manifestUrl: GITHUB_CONFIG.manifestUrl,
+        manifestUrl: GITHUB_CONFIG.aboutUrl,
         currentAppVersion: APP_SEMVER,
         currentContentVersion: progress.contentVersion,
         timeoutMs: GITHUB_CONFIG.requestTimeoutMs,
+        bustCache: true,
       }),
       syncAboutRemote(true),
       syncLeaguesRemote(true),

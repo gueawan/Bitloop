@@ -148,6 +148,7 @@ export async function fetchRemoteRedeemCodes(
       timeoutMs: GITHUB_CONFIG.requestTimeoutMs,
       fetchImpl: options?.fetchImpl,
       cache: 'no-store',
+      bustCache: true,
     });
     if (!response.ok) {
       return cachedRemotePayload?.payload ?? { codes: [] };

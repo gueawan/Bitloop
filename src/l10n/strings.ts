@@ -203,6 +203,13 @@ export interface AppStrings {
   updateUpToDateDesc: string;
   updateOfflineTitle: string;
   updateOfflineDesc: string;
+  updateTimeoutTitle: string;
+  updateTimeoutDesc: string;
+  updateHttpErrorTitle: (status: number) => string;
+  updateHttpErrorDesc: (status: number) => string;
+  updateInvalidJsonTitle: string;
+  updateInvalidJsonDesc: string;
+  updateDiagnosticLabel: string;
   updateAvailableTitle: string;
   updateContentApplied: (version: number) => string;
   updateApkAvailable: (version: string) => string;
@@ -697,11 +704,21 @@ const idStrings: AppStrings = {
   contentVersionLabel: 'Versi Materi',
   checkUpdates: 'Cek Pembaruan',
   updateDialogTitle: 'Pembaruan Aplikasi & Materi',
-  updateChecking: 'Memeriksa manifest GitHub publik (batas waktu 3,5 detik)...',
+  updateChecking: 'Memeriksa pembaruan dari GitHub (about.json)...',
   updateUpToDate: 'Sudah Paling Baru',
   updateUpToDateDesc: 'Versi aplikasi dan seluruh paket materi kamu sudah yang terbaru.',
-  updateOfflineTitle: 'Tidak Dapat Terhubung',
-  updateOfflineDesc: 'Repositori pembaruan belum dapat dijangkau saat ini. Aplikasi tetap berjalan penuh menggunakan materi lokal.',
+  updateOfflineTitle: 'Koneksi Jaringan Bermasalah',
+  updateOfflineDesc: 'Tidak dapat menjangkau server GitHub saat ini. Pastikan perangkat terhubung ke internet lalu coba lagi.',
+  updateTimeoutTitle: 'Permintaan Habis Waktu',
+  updateTimeoutDesc: 'Server pembaruan tidak merespons dalam batas waktu. Periksa koneksi internet perangkat lalu coba lagi.',
+  updateHttpErrorTitle: (status) => `Gagal Memuat Data Pembaruan (HTTP ${status})`,
+  updateHttpErrorDesc: (status) =>
+    status === 404
+      ? 'File konfigurasi pembaruan (about.json) tidak ditemukan di repositori GitHub (HTTP 404).'
+      : `Server GitHub mengembalikan status HTTP ${status} saat memeriksa pembaruan.`,
+  updateInvalidJsonTitle: 'Format Data Pembaruan Tidak Valid',
+  updateInvalidJsonDesc: 'Respons server bukan format JSON pembaruan yang valid. Periksa isi file about.json di repositori.',
+  updateDiagnosticLabel: 'Detail',
   updateAvailableTitle: 'Pembaruan Tersedia',
   updateContentApplied: (version) => `Materi diperbarui ke versi v${version}.`,
   updateApkAvailable: (version) => `Versi APK baru v${version} tersedia di GitHub Releases.`,
@@ -1228,11 +1245,21 @@ const enStrings: AppStrings = {
   contentVersionLabel: 'Content Version',
   checkUpdates: 'Check for Updates',
   updateDialogTitle: 'App & Content Updates',
-  updateChecking: 'Checking public GitHub manifest (3.5 second timeout)...',
+  updateChecking: 'Checking for updates from GitHub (about.json)...',
   updateUpToDate: 'Up to Date',
   updateUpToDateDesc: 'Your app version and all local course packages are already up to date.',
-  updateOfflineTitle: 'Could Not Reach Repository',
-  updateOfflineDesc: 'The public update repository could not be reached right now. The app continues working fully using your stored courses.',
+  updateOfflineTitle: 'Network Connection Error',
+  updateOfflineDesc: 'Could not reach GitHub right now. Make sure your device has internet access and try again.',
+  updateTimeoutTitle: 'Request Timed Out',
+  updateTimeoutDesc: 'The update server did not respond in time. Check your connection and try again.',
+  updateHttpErrorTitle: (status) => `Failed to Load Update Data (HTTP ${status})`,
+  updateHttpErrorDesc: (status) =>
+    status === 404
+      ? 'The update configuration file (about.json) was not found in the GitHub repository (HTTP 404).'
+      : `GitHub returned HTTP ${status} while checking for updates.`,
+  updateInvalidJsonTitle: 'Invalid Update Data Format',
+  updateInvalidJsonDesc: 'The server response is not a valid update JSON payload. Check the structure of about.json in the repository.',
+  updateDiagnosticLabel: 'Detail',
   updateAvailableTitle: 'Update Available',
   updateContentApplied: (version) => `Course content updated to v${version}.`,
   updateApkAvailable: (version) => `New APK release v${version} is available on GitHub Releases.`,

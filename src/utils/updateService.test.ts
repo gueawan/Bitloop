@@ -1,6 +1,17 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPublicGitHubUpdates, compareSemver, isValidManifest } from './updateService';
+import {
+  checkPublicGitHubUpdates,
+  compareSemver,
+  isValidManifest,
+  normalizeUpdatePayload,
+} from './updateService';
+import { parseRemoteAboutJson } from '../services/aboutService';
+import { parseUpdateOfferFromAboutJson } from '../services/startupService';
+import { sanitizeRemoteRedeemPayload } from '../services/redeemService';
+import { GITHUB_CONFIG } from '../config/githubConfig';
 
 test('compares semantic versions accurately for v0.4.0', () => {
   assert.equal(compareSemver('0.4.0', '0.4.0'), 0);
@@ -88,4 +99,105 @@ test('handles placeholder GitHub URLs, detects updates, and reports download pro
   assert.equal(updateRes.updatedCourses?.length, 1);
   assert.ok(progressSteps.length >= 2);
   assert.equal(progressSteps[progressSteps.length - 1], 100);
+});
+
+test('distinguishes HTTP 404, invalid JSON, timeout, network errors, and busts cache on retry', async () => {
+  let seenUrl = '';
+  let seenCache: RequestCache | undefined;
+
+  const res404 = await checkPublicGitHubUpdates({
+    manifestUrl: GITHUB_CONFIG.aboutUrl,
+    currentAppVersion: '1.4.0',
+    currentContentVersion: 1,
+    bustCache: true,
+    fetchImpl: (async (url: string | URL, init?: RequestInit) => {
+      seenUrl = String(url);
+      seenCache = init?.cache;
+      return new Response('Not Found', { status: 404 });
+    }) as typeof fetch,
+  });
+  assert.equal(res404.status, 'offline_or_error');
+  assert.equal(res404.errorKind, 'http');
+  assert.equal(res404.httpStatus, 404);
+  assert.equal(res404.errorMessage, 'HTTP 404');
+  assert.match(seenUrl, /^https:\/\/raw\.githubusercontent\.com\/gueawan\/Bitloop\/main\/about\.json\?t=\d+$/);
+  assert.equal(seenCache, 'no-store');
+
+  const resBadJson = await checkPublicGitHubUpdates({
+    manifestUrl: GITHUB_CONFIG.aboutUrl,
+    currentAppVersion: '1.4.0',
+    currentContentVersion: 1,
+    fetchImpl: (async () => new Response('<html>not json</html>', { status: 200 })) as typeof fetch,
+  });
+  assert.equal(resBadJson.errorKind, 'invalid_json');
+
+  const resTimeout = await checkPublicGitHubUpdates({
+    manifestUrl: GITHUB_CONFIG.aboutUrl,
+    currentAppVersion: '1.4.0',
+    currentContentVersion: 1,
+    fetchImpl: (async () => {
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      throw err;
+    }) as typeof fetch,
+  });
+  assert.equal(resTimeout.errorKind, 'timeout');
+
+  const resNetwork = await checkPublicGitHubUpdates({
+    manifestUrl: GITHUB_CONFIG.aboutUrl,
+    currentAppVersion: '1.4.0',
+    currentContentVersion: 1,
+    fetchImpl: (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch,
+  });
+  assert.equal(resNetwork.errorKind, 'network');
+});
+
+test('repository root about.json and redeem.json parse cleanly against TypeScript schemas', async () => {
+  const rootDir = process.cwd();
+  const aboutRaw = JSON.parse(fs.readFileSync(path.join(rootDir, 'about.json'), 'utf8')) as unknown;
+  const redeemRaw = JSON.parse(fs.readFileSync(path.join(rootDir, 'redeem.json'), 'utf8')) as unknown;
+
+  assert.equal(
+    GITHUB_CONFIG.aboutUrl,
+    'https://raw.githubusercontent.com/gueawan/Bitloop/main/about.json'
+  );
+  assert.equal(
+    GITHUB_CONFIG.redeemUrl,
+    'https://raw.githubusercontent.com/gueawan/Bitloop/main/redeem.json'
+  );
+
+  const parsedAbout = parseRemoteAboutJson(aboutRaw, 'github');
+  assert.ok(parsedAbout);
+  assert.equal(parsedAbout!.creatorName, 'Awan');
+
+  // Current version 1.4.0 is up to date; older version 1.3.0 sees an update offer
+  assert.equal(parseUpdateOfferFromAboutJson(aboutRaw, '1.4.0', 'id'), null);
+  const olderOffer = parseUpdateOfferFromAboutJson(aboutRaw, '1.3.0', 'id');
+  assert.ok(olderOffer);
+  assert.equal(olderOffer!.latestVersion, '1.4.0');
+  assert.equal(olderOffer!.downloadUrl, 'https://github.com/gueawan/Bitloop/releases');
+
+  const normalized = normalizeUpdatePayload(aboutRaw);
+  assert.ok(normalized);
+  assert.equal(normalized!.latest_apk_version, '1.4.0');
+  assert.equal(normalized!.content_version, 1);
+
+  const upToDateRes = await checkPublicGitHubUpdates({
+    manifestUrl: GITHUB_CONFIG.aboutUrl,
+    currentAppVersion: '1.4.0',
+    currentContentVersion: 1,
+    fetchImpl: (async () =>
+      new Response(JSON.stringify(aboutRaw), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch,
+  });
+  assert.equal(upToDateRes.status, 'up_to_date');
+
+  const sanitizedRedeem = sanitizeRemoteRedeemPayload(redeemRaw);
+  assert.ok(Array.isArray(sanitizedRedeem.codes));
+  assert.ok(sanitizedRedeem.codes.length >= 1);
+  assert.equal(sanitizedRedeem.codes[0].code, 'BITLOOP2026');
 });

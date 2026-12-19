@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
+  Clock,
   CloudDownload,
   ExternalLink,
   RefreshCw,
@@ -138,41 +140,90 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
             </div>
           )}
 
-          {!isChecking && result?.status === 'offline_or_error' && (
-            <div
-              className="rounded-[14px] border p-4"
-              style={{
-                backgroundColor: 'var(--app-bg)',
-                borderColor: 'var(--app-border)',
-              }}
-            >
-              <div className="flex items-center gap-2.5">
-                <WifiOff
-                  className="h-5 w-5 shrink-0"
-                  style={{ color: 'var(--app-warning)' }}
-                  aria-hidden="true"
-                />
+          {!isChecking && result?.status === 'offline_or_error' && (() => {
+            const kind = result.errorKind ?? 'network';
+            const httpStatus = result.httpStatus ?? 0;
+            const title =
+              kind === 'http'
+                ? strings.updateHttpErrorTitle(httpStatus)
+                : kind === 'invalid_json'
+                ? strings.updateInvalidJsonTitle
+                : kind === 'timeout'
+                ? strings.updateTimeoutTitle
+                : strings.updateOfflineTitle;
+            const desc =
+              kind === 'http'
+                ? strings.updateHttpErrorDesc(httpStatus)
+                : kind === 'invalid_json'
+                ? strings.updateInvalidJsonDesc
+                : kind === 'timeout'
+                ? strings.updateTimeoutDesc
+                : strings.updateOfflineDesc;
+            const isServerOrFormatError = kind === 'http' || kind === 'invalid_json' || kind === 'config';
+
+            return (
+              <div
+                className="rounded-[14px] border p-4"
+                style={{
+                  backgroundColor: 'var(--app-bg)',
+                  borderColor: 'var(--app-border)',
+                }}
+              >
+                <div className="flex items-center gap-2.5">
+                  {isServerOrFormatError ? (
+                    <AlertTriangle
+                      className="h-5 w-5 shrink-0"
+                      style={{ color: 'var(--app-error, var(--app-warning))' }}
+                      aria-hidden="true"
+                    />
+                  ) : kind === 'timeout' ? (
+                    <Clock
+                      className="h-5 w-5 shrink-0"
+                      style={{ color: 'var(--app-warning)' }}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <WifiOff
+                      className="h-5 w-5 shrink-0"
+                      style={{ color: 'var(--app-warning)' }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <p
+                    className="text-sm font-bold"
+                    style={{ color: 'var(--app-text)' }}
+                  >
+                    {title}
+                  </p>
+                </div>
                 <p
-                  className="text-sm font-bold"
-                  style={{ color: 'var(--app-text)' }}
+                  className="mt-2 text-sm leading-relaxed"
+                  style={{ color: 'var(--app-text-muted)' }}
                 >
-                  {strings.updateOfflineTitle}
+                  {desc}
+                </p>
+                {result.errorMessage && (
+                  <p
+                    data-testid="update-error-detail"
+                    className="mt-2.5 rounded-[10px] border px-2.5 py-1.5 font-mono text-[11px] break-all"
+                    style={{
+                      backgroundColor: 'var(--app-surface)',
+                      borderColor: 'var(--app-border)',
+                      color: 'var(--app-text-muted)',
+                    }}
+                  >
+                    {strings.updateDiagnosticLabel}: {result.errorMessage}
+                  </p>
+                )}
+                <p
+                  className="mt-3 text-xs tabular-nums"
+                  style={{ color: 'var(--app-text-muted)' }}
+                >
+                  {strings.appVersionLabel}: {displayVersion} / {strings.contentVersionLabel}: v{contentVersion}
                 </p>
               </div>
-              <p
-                className="mt-2 text-sm leading-relaxed"
-                style={{ color: 'var(--app-text-muted)' }}
-              >
-                {strings.updateOfflineDesc}
-              </p>
-              <p
-                className="mt-3 text-xs tabular-nums"
-                style={{ color: 'var(--app-text-muted)' }}
-              >
-                {strings.appVersionLabel}: {displayVersion} / {strings.contentVersionLabel}: v{contentVersion}
-              </p>
-            </div>
-          )}
+            );
+          })()}
 
           {!isChecking && result?.status === 'update_available' && result.manifest && (
             <div

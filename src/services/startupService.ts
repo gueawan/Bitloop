@@ -298,6 +298,7 @@ export async function runStartupPipeline(options?: {
         timeoutMs: STARTUP_UPDATE_TIMEOUT_MS,
         fetchImpl: options?.fetchImpl,
         cache: 'no-store',
+        bustCache: true,
       });
       if (response.ok) {
         const raw: unknown = await response.json();

@@ -223,6 +223,7 @@ export async function syncAboutConfigFromGitHub(options?: {
       timeoutMs,
       fetchImpl,
       cache: 'no-store',
+      bustCache: force,
     });
 
     if (!res.ok) {

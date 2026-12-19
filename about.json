@@ -1,0 +1,54 @@
+{
+  "creatorName": "Awan",
+  "bio": {
+    "id": "Halo! Aku Awan, kubuat Bitloop supaya bisa membantu belajar koding tanpa berbayar.",
+    "en": "Hi! I am Awan, the creator of Bitloop. I built this app so learning to code feels light, fun, and ready anytime without ads or accounts."
+  },
+  "subtext": {
+    "id": "Tanpa iklan, tanpa akun, dan seluruh progres belajarmu tersimpan aman di perangkatmu.",
+    "en": "Zero ads, zero accounts, and your learning progress stays safely on your device."
+  },
+  "socials": [
+    {
+      "platform": "github",
+      "label": "GitHub",
+      "handle": "github.com/gueawan",
+      "url": "https://github.com/gueawan"
+    },
+    {
+      "platform": "tiktok",
+      "label": "TikTok",
+      "handle": "@gueawan",
+      "url": "https://tiktok.com/@gueawan"
+    },
+    {
+      "platform": "instagram",
+      "label": "Instagram",
+      "handle": "@gueawan",
+      "url": "https://instagram.com/gueawan"
+    }
+  ],
+  "latestVersion": "1.4.0",
+  "contentVersion": 1,
+  "updateUrl": "https://github.com/gueawan/Bitloop/releases",
+  "releaseNotes": {
+    "id": [
+      "8 bahasa pemrograman (termasuk Go) dengan 16 unit dalam 4 Bagian",
+      "Audio hybrid Bitty, notifikasi pengingat lokal Android, dan 19 lencana misi",
+      "Ukuran font kode reaktif termasuk opsi Ikuti Sistem dan sistem Tukar Kode mandiri"
+    ],
+    "en": [
+      "8 programming languages (including Go) across 16 units in 4 Sections",
+      "Hybrid Bitty voice & SFX, native Android local reminders, and 19 mission badges",
+      "Reactive code font sizing with Follow System support and self-managed Redeem Codes"
+    ]
+  },
+  "content_version": 1,
+  "latest_apk_version": "1.4.0",
+  "apk_download_url": "https://github.com/gueawan/Bitloop/releases",
+  "changelog": {
+    "id": "Bitloop v1.4.0: 8 bahasa (termasuk Go), 16 unit dalam 4 Bagian, audio hybrid Bitty, notifikasi lokal Android, dan 19 lencana misi.",
+    "en": "Bitloop v1.4.0: 8 languages (including Go), 16 units in 4 Sections, hybrid Bitty audio, native Android reminders, and 19 mission badges."
+  },
+  "courses": []
+}

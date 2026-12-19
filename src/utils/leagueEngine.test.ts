@@ -217,7 +217,7 @@ test('weekly league rollover promotes Top 5, demotes Bottom 3 with official data
 test('achievements unlock accurately from real local progress across courses, stars, combos, and full units', () => {
   const base = createInitialProgress();
   const initialBadges = computeAchievements(base, COURSE_CATALOG);
-  assert.equal(initialBadges.length, 5);
+  assert.equal(initialBadges.length, 19);
   assert.equal(initialBadges.every((b) => !b.unlocked), true);
 
   const pyUnit1 = COURSE_CATALOG[0].unitLessonIds[0];
@@ -235,9 +235,12 @@ test('achievements unlock accurately from real local progress across courses, st
   base.bestCombo = 5;
 
   const unlockedBadges = computeAchievements(base, COURSE_CATALOG);
-  for (const badge of unlockedBadges) {
-    assert.equal(badge.unlocked, true, `Expected ${badge.id} to be unlocked`);
-    assert.equal(badge.percent, 100);
+  const byId = new Map(unlockedBadges.map((b) => [b.id, b]));
+  for (const id of ['first_step', 'streak_5', 'stars_15', 'unit_master', 'polyglot_3'] as const) {
+    const badge = byId.get(id);
+    assert.ok(badge, `Missing badge ${id}`);
+    assert.equal(badge!.unlocked, true, `Expected ${id} to be unlocked`);
+    assert.equal(badge!.percent, 100);
   }
 });
 
