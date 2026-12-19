@@ -424,7 +424,7 @@ export default function App() {
           manifestUrl: GITHUB_CONFIG.aboutUrl,
           currentAppVersion: APP_SEMVER,
           currentContentVersion: contentVersionRef.current,
-          timeoutMs: GITHUB_CONFIG.requestTimeoutMs,
+          timeoutMs: GITHUB_CONFIG.startupTimeoutMs,
           onDownloadProgress: (pct) => {
             if (cancelled) return;
             setStartupUpdatePhase('downloading');
@@ -1443,7 +1443,7 @@ export default function App() {
         manifestUrl: GITHUB_CONFIG.aboutUrl,
         currentAppVersion: APP_SEMVER,
         currentContentVersion: progress.contentVersion,
-        timeoutMs: GITHUB_CONFIG.requestTimeoutMs,
+        timeoutMs: GITHUB_CONFIG.manualRequestTimeoutMs,
         bustCache: true,
       }),
       syncAboutRemote(true),

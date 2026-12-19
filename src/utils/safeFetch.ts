@@ -5,13 +5,17 @@
 export interface SafeFetchOptions extends RequestInit {
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
-  /** When true, appends a lightweight timestamp query param (`t=...`) and sets `cache: 'no-store'`. */
+  /** When true, appends a lightweight timestamp query param (`?t=...`) instead of custom headers. */
   bustCache?: boolean;
 }
 
 export function withCacheBust(url: string, nowMs: number = Date.now()): string {
   const separator = url.includes('?') ? '&' : '?';
   return `${url}${separator}t=${nowMs}`;
+}
+
+function isRawGitHubUrl(url: string): boolean {
+  return /^https:\/\/raw\.githubusercontent\.com\//i.test(url.trim());
 }
 
 export async function safeFetch(
@@ -40,11 +44,17 @@ export async function safeFetch(
     }
   }
 
-  const requestInit: RequestInit = {
-    ...init,
-    cache: bustCache ? 'no-store' : init.cache,
-    signal: controller.signal,
-  };
+  // Never send custom headers or non-simple cache directives to raw.githubusercontent.com
+  // so Android WebView executes a pure CORS simple GET without triggering a failing OPTIONS preflight.
+  const requestInit: RequestInit = isRawGitHubUrl(targetUrl)
+    ? {
+        method: init.method ?? 'GET',
+        signal: controller.signal,
+      }
+    : {
+        ...init,
+        signal: controller.signal,
+      };
 
   try {
     if (fetchImpl) {

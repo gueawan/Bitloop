@@ -17,7 +17,8 @@ import { loadCachedLeaguesDataset } from './leagueService';
 import { loadUserProgress, saveUserProgress } from './storageService';
 import { APP_SEMVER } from '../l10n/strings';
 
-export const STARTUP_UPDATE_TIMEOUT_MS = 2500;
+export const STARTUP_UPDATE_TIMEOUT_MS = 3000;
+export const MANUAL_UPDATE_TIMEOUT_MS = 10000;
 const DISMISSED_UPDATE_SESSION_KEY = 'bitloop_dismissed_update_version';
 const dismissedVersionsInMemory = new Set<string>();
 
@@ -202,6 +203,7 @@ export async function runStartupPipeline(options?: {
   onStep?: (step: StartupProgressStep) => void;
   fetchImpl?: typeof fetch;
   currentVersion?: string;
+  bustCache?: boolean;
 }): Promise<StartupPipelineResult> {
   const currentVersion = options?.currentVersion ?? APP_SEMVER;
 
@@ -297,8 +299,7 @@ export async function runStartupPipeline(options?: {
       const response = await safeFetch(GITHUB_CONFIG.aboutUrl, {
         timeoutMs: STARTUP_UPDATE_TIMEOUT_MS,
         fetchImpl: options?.fetchImpl,
-        cache: 'no-store',
-        bustCache: true,
+        bustCache: options?.bustCache === true,
       });
       if (response.ok) {
         const raw: unknown = await response.json();

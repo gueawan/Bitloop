@@ -220,9 +220,8 @@ export async function syncAboutConfigFromGitHub(options?: {
 
   try {
     const res = await safeFetch(url, {
-      timeoutMs,
+      timeoutMs: force ? Math.max(timeoutMs, GITHUB_CONFIG.manualRequestTimeoutMs) : timeoutMs,
       fetchImpl,
-      cache: 'no-store',
       bustCache: force,
     });
 

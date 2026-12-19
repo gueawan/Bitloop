@@ -167,7 +167,7 @@ export async function checkPublicGitHubUpdates(options: {
     manifestUrl,
     currentAppVersion,
     currentContentVersion,
-    timeoutMs = 3500,
+    timeoutMs = GITHUB_CONFIG.manualRequestTimeoutMs,
     bustCache = false,
     fetchImpl,
     onDownloadProgress,
@@ -188,7 +188,6 @@ export async function checkPublicGitHubUpdates(options: {
     response = await safeFetch(manifestUrl, {
       timeoutMs,
       fetchImpl,
-      cache: 'no-store',
       bustCache,
     });
   } catch (err) {
@@ -256,7 +255,6 @@ export async function checkPublicGitHubUpdates(options: {
         const courseRes = await safeFetch(entry.url, {
           timeoutMs,
           fetchImpl,
-          cache: 'no-store',
           bustCache,
         });
         if (courseRes.ok) {

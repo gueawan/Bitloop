@@ -145,9 +145,8 @@ export async function fetchRemoteRedeemCodes(
 
   try {
     const response = await safeFetch(GITHUB_CONFIG.redeemUrl, {
-      timeoutMs: GITHUB_CONFIG.requestTimeoutMs,
+      timeoutMs: GITHUB_CONFIG.manualRequestTimeoutMs,
       fetchImpl: options?.fetchImpl,
-      cache: 'no-store',
       bustCache: true,
     });
     if (!response.ok) {

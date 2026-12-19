@@ -101,17 +101,20 @@ test('handles placeholder GitHub URLs, detects updates, and reports download pro
   assert.equal(progressSteps[progressSteps.length - 1], 100);
 });
 
-test('distinguishes HTTP 404, invalid JSON, timeout, network errors, and busts cache on retry', async () => {
+test('distinguishes HTTP 404, invalid JSON, timeout, network errors, and uses CORS-safe query bust on retry', async () => {
   let seenUrl = '';
+  let seenHeaders: HeadersInit | undefined;
   let seenCache: RequestCache | undefined;
 
   const res404 = await checkPublicGitHubUpdates({
     manifestUrl: GITHUB_CONFIG.aboutUrl,
     currentAppVersion: '1.4.0',
     currentContentVersion: 1,
+    timeoutMs: GITHUB_CONFIG.manualRequestTimeoutMs,
     bustCache: true,
     fetchImpl: (async (url: string | URL, init?: RequestInit) => {
       seenUrl = String(url);
+      seenHeaders = init?.headers;
       seenCache = init?.cache;
       return new Response('Not Found', { status: 404 });
     }) as typeof fetch,
@@ -121,7 +124,10 @@ test('distinguishes HTTP 404, invalid JSON, timeout, network errors, and busts c
   assert.equal(res404.httpStatus, 404);
   assert.equal(res404.errorMessage, 'HTTP 404');
   assert.match(seenUrl, /^https:\/\/raw\.githubusercontent\.com\/gueawan\/Bitloop\/main\/about\.json\?t=\d+$/);
-  assert.equal(seenCache, 'no-store');
+  assert.equal(seenHeaders, undefined);
+  assert.equal(seenCache, undefined);
+  assert.equal(GITHUB_CONFIG.startupTimeoutMs, 3000);
+  assert.equal(GITHUB_CONFIG.manualRequestTimeoutMs, 10000);
 
   const resBadJson = await checkPublicGitHubUpdates({
     manifestUrl: GITHUB_CONFIG.aboutUrl,

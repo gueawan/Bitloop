@@ -174,9 +174,8 @@ export async function fetchLegalDocument(
 
   try {
     const response = await safeFetch(rawUrl, {
-      timeoutMs: GITHUB_CONFIG.requestTimeoutMs,
+      timeoutMs: GITHUB_CONFIG.manualRequestTimeoutMs,
       fetchImpl,
-      headers: { Accept: 'text/plain, text/markdown' },
     });
 
     if (response.ok) {

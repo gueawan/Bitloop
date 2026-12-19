@@ -202,19 +202,25 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
                 >
                   {desc}
                 </p>
-                {result.errorMessage && (
-                  <p
-                    data-testid="update-error-detail"
-                    className="mt-2.5 rounded-[10px] border px-2.5 py-1.5 font-mono text-[11px] break-all"
-                    style={{
-                      backgroundColor: 'var(--app-surface)',
-                      borderColor: 'var(--app-border)',
-                      color: 'var(--app-text-muted)',
-                    }}
-                  >
-                    {strings.updateDiagnosticLabel}: {result.errorMessage}
-                  </p>
-                )}
+                <p
+                  data-testid="update-error-detail"
+                  className="mt-2.5 rounded-[10px] border px-2.5 py-1.5 font-mono text-[11px] break-all"
+                  style={{
+                    backgroundColor: 'var(--app-surface)',
+                    borderColor: 'var(--app-border)',
+                    color: 'var(--app-text-muted)',
+                  }}
+                >
+                  {strings.updateDiagnosticLabel}:{' '}
+                  {result.errorMessage ||
+                    (kind === 'http'
+                      ? `HTTP ${httpStatus}`
+                      : kind === 'timeout'
+                      ? 'Timeout'
+                      : kind === 'invalid_json'
+                      ? 'Invalid JSON'
+                      : 'Network error')}
+                </p>
                 <p
                   className="mt-3 text-xs tabular-nums"
                   style={{ color: 'var(--app-text-muted)' }}

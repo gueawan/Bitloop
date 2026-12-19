@@ -24,5 +24,7 @@ export const GITHUB_CONFIG = {
   termsWebUrl: `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/blob/main/TERMS.md`,
   releasesWebUrl: `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases`,
   repoWebUrl: `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}`,
+  startupTimeoutMs: 3000,
   requestTimeoutMs: 3500,
+  manualRequestTimeoutMs: 10000,
 } as const;
