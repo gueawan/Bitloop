@@ -1,0 +1,193 @@
+{
+  "id": "web_basics",
+  "languageKey": "web",
+  "title": {
+    "id": "HTML, CSS & JS",
+    "en": "HTML, CSS & JS"
+  },
+  "subtitle": {
+    "id": "Struktur elemen HTML, properti gaya CSS, dan dasar JavaScript.",
+    "en": "HTML element structure, CSS styling properties, and JavaScript basics."
+  },
+  "units": [
+    {
+      "id": "web_u1",
+      "title": {
+        "id": "Struktur Dokumen & Gaya",
+        "en": "Document Structure & Styling"
+      },
+      "description": {
+        "id": "Bangun elemen halaman web semantik dan atur warna serta tata letak dengan CSS.",
+        "en": "Build semantic web elements and control colors and layout with CSS."
+      },
+      "cheatSheet": {
+        "title": {
+          "id": "Ringkasan Unit 1: HTML & CSS",
+          "en": "Unit 1 Cheat Sheet: HTML & CSS"
+        },
+        "rules": [
+          {
+            "title": {
+              "id": "Tag Pembuka & Penutup HTML",
+              "en": "HTML Opening & Closing Tags"
+            },
+            "description": {
+              "id": "Sebagian besar elemen dibungkus oleh tag pembuka <tag> dan tag penutup </tag>.",
+              "en": "Most elements wrap content between an opening <tag> and closing </tag>."
+            },
+            "syntax": "<h1>Judul Halaman</h1>"
+          },
+          {
+            "title": {
+              "id": "Aturan Properti CSS",
+              "en": "CSS Property Declarations"
+            },
+            "description": {
+              "id": "Gunakan format properti: nilai; di dalam kurung kurawal selektor.",
+              "en": "Write property: value; pairs inside curly braces for a selector."
+            },
+            "syntax": "button {\n  color: #FFFFFF;\n  padding: 12px;\n}"
+          }
+        ],
+        "exampleTitle": {
+          "id": "Contoh HTML & CSS",
+          "en": "HTML & CSS Example"
+        },
+        "exampleCode": "<a href=\"https://example.com\">Buka Tautan</a>\n<style>\n  a { font-weight: 600; }\n</style>"
+      },
+      "lessons": [
+        {
+          "id": "web_u1_l1",
+          "title": {
+            "id": "Tag HTML & Selektor CSS",
+            "en": "HTML Tags & CSS Selectors"
+          },
+          "subtitle": {
+            "id": "Susun elemen tombol, lengkapi properti CSS, cari tag rusak, dan cocokkan pasangan.",
+            "en": "Assemble a button element, complete CSS rules, spot broken markup, and match pairs."
+          },
+          "xpReward": 25,
+          "gemReward": 10,
+          "questions": [
+            {
+              "id": "web_q1",
+              "type": "arrange_blocks",
+              "prompt": {
+                "id": "Susun blok berikut menjadi elemen paragraf HTML yang valid.",
+                "en": "Arrange the blocks into a valid HTML paragraph element."
+              },
+              "blocks": [
+                "Belajar Web",
+                "</p>",
+                "<p>"
+              ],
+              "correctOrder": [
+                "<p>",
+                "Belajar Web",
+                "</p>"
+              ],
+              "conceptHint": {
+                "id": "Tag penutup selalu memiliki garis miring (/) sebelum nama tag.",
+                "en": "Closing tags always include a forward slash (/) before the tag name."
+              },
+              "explanation": {
+                "id": "Elemen paragraf HTML dibuka dengan <p>, diisi konten teks, lalu ditutup dengan </p>.",
+                "en": "An HTML paragraph opens with <p>, wraps its text content, and closes with </p>."
+              }
+            },
+            {
+              "id": "web_q2",
+              "type": "fill_blank",
+              "prompt": {
+                "id": "Lengkapi atribut HTML agar tautan menuju halaman /materi.",
+                "en": "Complete the HTML attribute so the link points to /materi."
+              },
+              "codeBefore": "<a ",
+              "codeAfter": "=\"/materi\">Lihat Materi</a>",
+              "options": [
+                "href",
+                "src",
+                "alt",
+                "rel"
+              ],
+              "correctAnswer": "href",
+              "conceptHint": {
+                "id": "Atribut src dipakai untuk gambar atau skrip, sedangkan tautan <a> memakai singkatan hypertext reference.",
+                "en": "src is used for images and scripts; anchor tags use the short form of hypertext reference."
+              },
+              "explanation": {
+                "id": "Atribut href (Hypertext Reference) menentukan alamat tujuan URL dari sebuah elemen tautan <a>.",
+                "en": "The href (Hypertext Reference) attribute specifies the destination URL of an anchor <a> element."
+              }
+            },
+            {
+              "id": "web_q3",
+              "type": "bug_hunter",
+              "prompt": {
+                "id": "Ketuk baris CSS yang memiliki kesalahan sintaks.",
+                "en": "Tap the CSS line that contains a syntax mistake."
+              },
+              "codeLines": [
+                ".card {",
+                "  background-color: #261D20;",
+                "  border-radius = 14px;",
+                "  padding: 16px;"
+              ],
+              "bugLineIndex": 2,
+              "conceptHint": {
+                "id": "Perhatikan pemisah antara nama properti dan nilainya di CSS.",
+                "en": "Look closely at the separator between property names and values in CSS."
+              },
+              "explanation": {
+                "id": "CSS memakai titik dua (:) antara properti dan nilai, bukan tanda sama dengan (=). Baris 3 seharusnya border-radius: 14px;.",
+                "en": "CSS separates properties and values with a colon (:), not an equals sign (=). Line 3 should be border-radius: 14px;."
+              }
+            },
+            {
+              "id": "web_q4",
+              "type": "match_pairs",
+              "prompt": {
+                "id": "Cocokkan selektor atau kata kunci web dengan kegunaannya.",
+                "en": "Match each web selector or keyword to its purpose."
+              },
+              "pairs": [
+                {
+                  "id": "w1",
+                  "left": ".card",
+                  "right": {
+                    "id": "Memilih elemen berdasarkan class",
+                    "en": "Selects elements by class name"
+                  }
+                },
+                {
+                  "id": "w2",
+                  "left": "#header",
+                  "right": {
+                    "id": "Memilih satu elemen berdasarkan id",
+                    "en": "Selects a unique element by id"
+                  }
+                },
+                {
+                  "id": "w3",
+                  "left": "const",
+                  "right": {
+                    "id": "Variabel JS yang tidak di-assign ulang",
+                    "en": "JS variable that cannot be reassigned"
+                  }
+                }
+              ],
+              "conceptHint": {
+                "id": "Titik (.) merujuk ke class CSS, tanda pagar (#) merujuk ke id, dan const berasal dari JavaScript.",
+                "en": "A dot (.) targets a CSS class, a hash (#) targets an id, and const is a JavaScript declaration."
+              },
+              "explanation": {
+                "id": "Selektor titik memilih class, pagar memilih id unik, dan const mendeklarasikan referensi konstan di JavaScript.",
+                "en": "A dot selector targets classes, a hash targets a unique id, and const declares a non-reassignable JavaScript binding."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

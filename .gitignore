@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+artifacts/
+.aistudio/
+metadata.json
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
+.env.*
+!.env.example

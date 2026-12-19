@@ -1,0 +1,195 @@
+{
+  "id": "cpp_basics",
+  "languageKey": "cpp",
+  "title": {
+    "id": "C++ Dasar",
+    "en": "C++ Basics"
+  },
+  "subtitle": {
+    "id": "Struktur main, tipe data statis, std::cout, dan titik koma.",
+    "en": "Main function structure, static types, std::cout, and semicolons."
+  },
+  "units": [
+    {
+      "id": "cpp_u1",
+      "title": {
+        "id": "Struktur Program & Stream",
+        "en": "Program Structure & Streams"
+      },
+      "description": {
+        "id": "Pahami cara kerja fungsi main(), deklarasi tipe variabel, dan output konsol di C++.",
+        "en": "Understand how main(), typed variables, and console output work in C++."
+      },
+      "cheatSheet": {
+        "title": {
+          "id": "Ringkasan Unit 1: C++ Dasar",
+          "en": "Unit 1 Cheat Sheet: C++ Basics"
+        },
+        "rules": [
+          {
+            "title": {
+              "id": "Output dengan std::cout",
+              "en": "Output with std::cout"
+            },
+            "description": {
+              "id": "Gunakan operator << untuk mengirim data ke aliran output standar dan akhiri dengan titik koma (;).",
+              "en": "Use the << insertion operator to send data to standard output and end statements with a semicolon (;)."
+            },
+            "syntax": "std::cout << \"Halo\" << std::endl;"
+          },
+          {
+            "title": {
+              "id": "Tipe Data Eksplisit",
+              "en": "Explicit Static Types"
+            },
+            "description": {
+              "id": "Setiap variabel C++ harus menyebutkan tipe datanya di depan nama variabel.",
+              "en": "Every C++ variable declares its data type before its variable name."
+            },
+            "syntax": "int count = 5;\ndouble price = 12.5;"
+          }
+        ],
+        "exampleTitle": {
+          "id": "Contoh Program C++",
+          "en": "C++ Example Program"
+        },
+        "exampleCode": "#include <iostream>\nint main() {\n    int level = 1;\n    std::cout << level;\n    return 0;\n}"
+      },
+      "lessons": [
+        {
+          "id": "cpp_u1_l1",
+          "title": {
+            "id": "Output & Tipe Data",
+            "en": "Output & Data Types"
+          },
+          "subtitle": {
+            "id": "Latihan iostream, std::cout, titik koma, dan pasangan tipe data.",
+            "en": "Practice iostream, std::cout, semicolons, and type pairs."
+          },
+          "xpReward": 25,
+          "gemReward": 10,
+          "questions": [
+            {
+              "id": "cpp_q1",
+              "type": "arrange_blocks",
+              "prompt": {
+                "id": "Susun blok kode C++ untuk mencetak angka 42 ke konsol.",
+                "en": "Arrange the C++ blocks to print the number 42 to the console."
+              },
+              "blocks": [
+                "42",
+                "std::cout",
+                ";",
+                "<<"
+              ],
+              "correctOrder": [
+                "std::cout",
+                "<<",
+                "42",
+                ";"
+              ],
+              "conceptHint": {
+                "id": "Arah panah operator output menunjuk ke arah std::cout dan setiap pernyataan berakhir dengan titik koma.",
+                "en": "The insertion operator arrows point toward std::cout, and statements end with a semicolon."
+              },
+              "explanation": {
+                "id": "std::cout memakai operator << untuk menyisipkan nilai ke aliran output, lalu diakhiri titik koma (;) sebagai penutup pernyataan.",
+                "en": "std::cout uses the << operator to insert values into the output stream and requires a trailing semicolon (;)."
+              }
+            },
+            {
+              "id": "cpp_q2",
+              "type": "fill_blank",
+              "prompt": {
+                "id": "Pilih tipe data yang tepat untuk menyimpan nilai desimal 3.14.",
+                "en": "Choose the right data type to store the decimal number 3.14."
+              },
+              "codeBefore": "",
+              "codeAfter": " pi = 3.14;",
+              "options": [
+                "double",
+                "int",
+                "bool",
+                "char"
+              ],
+              "correctAnswer": "double",
+              "conceptHint": {
+                "id": "Tipe int akan memotong angka di belakang koma.",
+                "en": "The int type truncates decimal digits."
+              },
+              "explanation": {
+                "id": "double menyimpan bilangan pecahan presisi ganda seperti 3.14, sedangkan int hanya menyimpan bilangan bulat.",
+                "en": "double stores floating-point decimals like 3.14 with double precision, whereas int stores whole numbers only."
+              }
+            },
+            {
+              "id": "cpp_q3",
+              "type": "bug_hunter",
+              "prompt": {
+                "id": "Ketuk baris yang menyebabkan gagal kompilasi pada fungsi main ini.",
+                "en": "Tap the line that causes a compilation error in this main function."
+              },
+              "codeLines": [
+                "int main() {",
+                "    int lives = 5",
+                "    std::cout << lives;",
+                "    return 0;"
+              ],
+              "bugLineIndex": 1,
+              "conceptHint": {
+                "id": "Periksa tanda penutup di akhir setiap pernyataan deklarasi variabel.",
+                "en": "Check the terminator at the end of each variable declaration statement."
+              },
+              "explanation": {
+                "id": "Baris 2 kekurangan tanda titik koma (;) setelah angka 5. Di C++, hampir semua pernyataan wajib diakhiri titik koma.",
+                "en": "Line 2 is missing a semicolon (;) after 5. C++ statements must end with a semicolon."
+              }
+            },
+            {
+              "id": "cpp_q4",
+              "type": "match_pairs",
+              "prompt": {
+                "id": "Cocokkan simbol dan kata kunci C++ dengan perannya.",
+                "en": "Match each C++ symbol or keyword to its role."
+              },
+              "pairs": [
+                {
+                  "id": "c1",
+                  "left": "bool",
+                  "right": {
+                    "id": "Nilai benar atau salah (true/false)",
+                    "en": "True or false logical value"
+                  }
+                },
+                {
+                  "id": "c2",
+                  "left": "char",
+                  "right": {
+                    "id": "Satu karakter tunggal",
+                    "en": "A single character"
+                  }
+                },
+                {
+                  "id": "c3",
+                  "left": "return 0;",
+                  "right": {
+                    "id": "Menandai program berakhir normal",
+                    "en": "Signals normal program exit"
+                  }
+                }
+              ],
+              "conceptHint": {
+                "id": "char hanya memuat satu huruf seperti 'A', dan nilai 0 dari main berarti tanpa error.",
+                "en": "char holds a single character like 'A', and returning 0 from main signals success."
+              },
+              "explanation": {
+                "id": "bool menyimpan logika true/false, char menyimpan satu karakter, dan return 0 memberi tahu sistem operasi bahwa program sukses.",
+                "en": "bool holds true/false logic, char holds one character, and return 0 tells the operating system the program succeeded."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

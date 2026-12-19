@@ -1,0 +1,305 @@
+{
+  "id": "python_basics",
+  "languageKey": "python",
+  "title": {
+    "id": "Python Dasar",
+    "en": "Python Basics"
+  },
+  "subtitle": {
+    "id": "Variabel, fungsi, logika percabangan, dan debugging awal.",
+    "en": "Variables, functions, conditionals, and starter debugging."
+  },
+  "units": [
+    {
+      "id": "py_u1",
+      "title": {
+        "id": "Dasar Sintaks & Output",
+        "en": "Core Syntax & Output"
+      },
+      "description": {
+        "id": "Pelajari cara menampilkan output, menyimpan data di variabel, dan memperbaiki kesalahan umum Python.",
+        "en": "Learn how to print output, store values in variables, and spot common Python mistakes."
+      },
+      "cheatSheet": {
+        "title": {
+          "id": "Ringkasan Unit 1: Python Dasar",
+          "en": "Unit 1 Cheat Sheet: Python Basics"
+        },
+        "rules": [
+          {
+            "title": {
+              "id": "Menampilkan Output",
+              "en": "Printing Output"
+            },
+            "description": {
+              "id": "Gunakan fungsi print() dengan tanda kurung dan tanda kutip untuk teks.",
+              "en": "Use print() with parentheses and quotation marks for text strings."
+            },
+            "syntax": "print(\"Halo Dunia\")"
+          },
+          {
+            "title": {
+              "id": "Variabel Tanpa Deklarasi Tipe",
+              "en": "Dynamic Variables"
+            },
+            "description": {
+              "id": "Tulis nama variabel diikuti tanda sama dengan (=) dan nilainya.",
+              "en": "Assign a value with a single equals sign (=); no type keyword is needed."
+            },
+            "syntax": "score = 100"
+          },
+          {
+            "title": {
+              "id": "Percabangan & Titik Dua",
+              "en": "Conditionals & Colons"
+            },
+            "description": {
+              "id": "Blok if dan def wajib diakhiri tanda titik dua (:) dan indentasi 4 spasi.",
+              "en": "Both if and def headers must end with a colon (:) followed by indented code."
+            },
+            "syntax": "if score >= 80:\n    print(\"Lulus\")"
+          }
+        ],
+        "exampleTitle": {
+          "id": "Contoh Lengkap",
+          "en": "Complete Example"
+        },
+        "exampleCode": "name = \"Raka\"\nscore = 92\nif score >= 80:\n    print(\"Selamat,\", name)"
+      },
+      "lessons": [
+        {
+          "id": "py_u1_l1",
+          "title": {
+            "id": "Output & Variabel",
+            "en": "Output & Variables"
+          },
+          "subtitle": {
+            "id": "4 soal: susun blok, lengkapi sintaks, cari bug, dan cocokkan pasangan.",
+            "en": "4 exercises: arrange blocks, fill blank, bug hunter, and match pairs."
+          },
+          "xpReward": 25,
+          "gemReward": 10,
+          "questions": [
+            {
+              "id": "py_q1",
+              "type": "arrange_blocks",
+              "prompt": {
+                "id": "Susun blok berikut untuk mencetak teks \"Halo Python\" ke layar.",
+                "en": "Arrange the blocks to print \"Halo Python\" to the console."
+              },
+              "blocks": [
+                "\"Halo Python\"",
+                "print",
+                ")",
+                "("
+              ],
+              "correctOrder": [
+                "print",
+                "(",
+                "\"Halo Python\"",
+                ")"
+              ],
+              "conceptHint": {
+                "id": "Di Python 3, pemanggilan fungsi selalu dimulai dengan nama fungsi lalu diapit tanda kurung buka dan tutup.",
+                "en": "In Python 3, calling a function starts with its name followed by opening and closing parentheses."
+              },
+              "explanation": {
+                "id": "print adalah fungsi bawaan Python 3 sehingga argumen string harus berada di dalam tanda kurung.",
+                "en": "print is a built-in function in Python 3, so its string argument must be placed inside parentheses."
+              }
+            },
+            {
+              "id": "py_q2",
+              "type": "fill_blank",
+              "prompt": {
+                "id": "Lengkapi kode berikut untuk menyimpan angka 20 ke variabel age.",
+                "en": "Complete the line to assign the number 20 to the variable age."
+              },
+              "codeBefore": "age ",
+              "codeAfter": " 20",
+              "options": [
+                "=",
+                "==",
+                ":=",
+                "->"
+              ],
+              "correctAnswer": "=",
+              "conceptHint": {
+                "id": "Operator perbandingan berbeda dengan operator pengisian nilai variabel.",
+                "en": "Comparison operators are different from the single assignment operator."
+              },
+              "explanation": {
+                "id": "Tanda = tunggal digunakan untuk mengisi nilai ke variabel, sedangkan == digunakan untuk membandingkan dua nilai.",
+                "en": "A single = assigns a value to a variable, while == checks whether two values are equal."
+              }
+            },
+            {
+              "id": "py_q3",
+              "type": "bug_hunter",
+              "prompt": {
+                "id": "Ketuk baris kode yang menyebabkan SyntaxError pada program Python ini.",
+                "en": "Tap the line of code that triggers a SyntaxError in this Python program."
+              },
+              "codeLines": [
+                "total = 15",
+                "if total > 10",
+                "    print(\"Cukup\")",
+                "print(\"Selesai\")"
+              ],
+              "bugLineIndex": 1,
+              "conceptHint": {
+                "id": "Periksa tanda baca di akhir pernyataan percabangan if.",
+                "en": "Check the punctuation at the end of the if conditional header."
+              },
+              "explanation": {
+                "id": "Baris 2 kekurangan tanda titik dua (:) di akhir pernyataan if. Python mewajibkan titik dua sebelum memulai blok terindentasi.",
+                "en": "Line 2 is missing a colon (:) at the end of the if statement. Python requires a colon before an indented block."
+              }
+            },
+            {
+              "id": "py_q4",
+              "type": "match_pairs",
+              "prompt": {
+                "id": "Cocokkan kata kunci atau tipe data Python dengan fungsinya.",
+                "en": "Match each Python keyword or data type to its purpose."
+              },
+              "pairs": [
+                {
+                  "id": "p1",
+                  "left": "int",
+                  "right": {
+                    "id": "Bilangan bulat tanpa desimal",
+                    "en": "Whole number without decimals"
+                  }
+                },
+                {
+                  "id": "p2",
+                  "left": "str",
+                  "right": {
+                    "id": "Kumpulan karakter teks",
+                    "en": "Sequence of text characters"
+                  }
+                },
+                {
+                  "id": "p3",
+                  "left": "len()",
+                  "right": {
+                    "id": "Menghitung panjang data",
+                    "en": "Returns the length of an object"
+                  }
+                },
+                {
+                  "id": "p4",
+                  "left": "#",
+                  "right": {
+                    "id": "Membuat komentar satu baris",
+                    "en": "Starts a single-line comment"
+                  }
+                }
+              ],
+              "conceptHint": {
+                "id": "Ingat bahwa tipe data dasar ditulis singkat (int, str) dan tanda pagar dipakai untuk catatan yang diabaikan Python.",
+                "en": "Remember that built-in types use short names (int, str) and the hash symbol marks notes ignored by Python."
+              },
+              "explanation": {
+                "id": "int menyimpan angka bulat, str menyimpan teks, len() menghitung jumlah elemen, dan # menandai komentar.",
+                "en": "int stores whole numbers, str stores text, len() counts items, and # starts a comment."
+              }
+            }
+          ]
+        },
+        {
+          "id": "py_u1_l2",
+          "title": {
+            "id": "Fungsi & Daftar (List)",
+            "en": "Functions & Lists"
+          },
+          "subtitle": {
+            "id": "Mendefinisikan fungsi def, mengembalikan nilai, dan indeks list.",
+            "en": "Defining def functions, return values, and list indexing."
+          },
+          "xpReward": 30,
+          "gemReward": 12,
+          "questions": [
+            {
+              "id": "py_q5",
+              "type": "arrange_blocks",
+              "prompt": {
+                "id": "Susun blok kode untuk mendefinisikan fungsi bernama greet tanpa parameter.",
+                "en": "Arrange the blocks to define a function named greet with no parameters."
+              },
+              "blocks": [
+                ":",
+                "greet",
+                "def",
+                "()"
+              ],
+              "correctOrder": [
+                "def",
+                "greet",
+                "()",
+                ":"
+              ],
+              "conceptHint": {
+                "id": "Fungsi Python selalu diawali kata kunci def dan ditutup tanda titik dua.",
+                "en": "Python functions start with the def keyword and end their header with a colon."
+              },
+              "explanation": {
+                "id": "Kata kunci def memberi tahu Python bahwa kamu mendefinisikan fungsi baru, diikuti nama fungsi, tanda kurung parameter, dan titik dua.",
+                "en": "The def keyword tells Python you are defining a function, followed by the function name, parentheses, and a colon."
+              }
+            },
+            {
+              "id": "py_q6",
+              "type": "fill_blank",
+              "prompt": {
+                "id": "Lengkapi kode agar fungsi mengirim hasil penjumlahan kembali ke pemanggil.",
+                "en": "Complete the statement so the function sends the sum back to the caller."
+              },
+              "codeBefore": "def add(a, b):\n    ",
+              "codeAfter": " a + b",
+              "options": [
+                "return",
+                "print",
+                "break",
+                "yield_all"
+              ],
+              "correctAnswer": "return",
+              "conceptHint": {
+                "id": "print hanya menampilkan teks ke konsol, bukan mengirim nilai balik dari fungsi.",
+                "en": "print only writes to the console; another keyword hands a value back to the caller."
+              },
+              "explanation": {
+                "id": "return menghentikan eksekusi fungsi dan mengirimkan nilai hasil perhitungan agar dapat disimpan atau dipakai lagi.",
+                "en": "return exits the function and passes the computed value back so it can be stored or reused."
+              }
+            },
+            {
+              "id": "py_q7",
+              "type": "bug_hunter",
+              "prompt": {
+                "id": "Temukan baris yang mengakses indeks di luar batas list (IndexError).",
+                "en": "Find the line that accesses an out-of-range list index (IndexError)."
+              },
+              "codeLines": [
+                "items = [\"buku\", \"pena\", \"tas\"]",
+                "first = items[0]",
+                "last = items[3]",
+                "print(first, last)"
+              ],
+              "bugLineIndex": 2,
+              "conceptHint": {
+                "id": "Indeks list di Python selalu dimulai dari 0, bukan 1.",
+                "en": "Python list indices start at 0 rather than 1."
+              },
+              "explanation": {
+                "id": "List dengan 3 elemen memiliki indeks 0, 1, dan 2. Mengakses items[3] memicu IndexError karena melebihi batas.",
+                "en": "A 3-item list has indices 0, 1, and 2. Accessing items[3] raises an IndexError."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

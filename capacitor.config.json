@@ -1,0 +1,19 @@
+{
+  "appId": "dev.gueawan.bitloop",
+  "appName": "Bitloop",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#FF8FA3"
+    },
+    "StatusBar": {
+      "overlaysWebView": false
+    }
+  }
+}
