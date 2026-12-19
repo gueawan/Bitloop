@@ -47,6 +47,7 @@ import {
 } from '../services/audioHapticService';
 import {
   getOnboardingLanguageClipId,
+  isBittyVoiceSupportedForLocale,
   playBittyVoice,
   stopBittyVoice,
 } from '../services/bittyVoice';
@@ -154,11 +155,12 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     avatar.gender === 'female' ? AVATAR_FEMALE_SHIRT_PALETTE : AVATAR_SHIRT_PALETTE;
 
   const activePersonality: BittyPersonality = step >= 3 ? bittyPersonality : 'normal';
-  const lastLangClipPlayedRef = useRef<string | null>(null);
 
   // Play the matching Bitty spoken clip on each onboarding step (single-channel, zero overlap)
+  const voiceSupported = isBittyVoiceSupportedForLocale(locale);
+
   useEffect(() => {
-    if (!bittyVoiceEnabled) {
+    if (!bittyVoiceEnabled || !voiceSupported) {
       stopBittyVoice();
       return;
     }
@@ -172,41 +174,34 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
     switch (step) {
       case 1:
-        playBittyVoice('onboarding_intro', voiceOpts);
+        playBittyVoice('onboarding_01_intro', voiceOpts);
         break;
       case 2:
-        playBittyVoice('onboarding_avatar', voiceOpts);
+        playBittyVoice('onboarding_02_avatar', voiceOpts);
         break;
       case 3:
-        playBittyVoice('onboarding_personality', voiceOpts);
+        playBittyVoice('onboarding_03_preview', voiceOpts);
         break;
       case 4:
-        playBittyVoice('onboarding_goal', voiceOpts);
+        playBittyVoice('onboarding_04_goal', voiceOpts);
         break;
       case 5:
-        playBittyVoice('onboarding_level', voiceOpts);
+        playBittyVoice('onboarding_05_level', voiceOpts);
         break;
       case 6:
-        playBittyVoice('onboarding_daily_goal', voiceOpts);
+        playBittyVoice('onboarding_06_daily_goal', voiceOpts);
         break;
       case 7: {
         const langKey = selectedCourse?.languageKey ?? 'python';
-        const clipId = getOnboardingLanguageClipId(langKey);
-        lastLangClipPlayedRef.current = clipId;
-        playBittyVoice(clipId, voiceOpts);
+        playBittyVoice(getOnboardingLanguageClipId(langKey), voiceOpts);
         break;
       }
       case 8: {
-        const langKey = selectedCourse?.languageKey ?? 'python';
-        const clipId = getOnboardingLanguageClipId(langKey);
-        if (lastLangClipPlayedRef.current !== clipId) {
-          lastLangClipPlayedRef.current = clipId;
-          playBittyVoice(clipId, voiceOpts);
-        }
+        playBittyVoice('onboarding_08_ready', voiceOpts);
         break;
       }
     }
-  }, [step, bittyVoiceEnabled, locale, activePersonality, sfxVolume, selectedCourse?.languageKey]);
+  }, [step, bittyVoiceEnabled, voiceSupported, locale, activePersonality, sfxVolume, selectedCourse?.languageKey]);
 
   useEffect(() => {
     return () => {
@@ -407,29 +402,36 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              triggerTapFeedback(soundEnabled, hapticsEnabled);
-              onToggleBittyVoice();
-            }}
-            data-testid="onboarding-voice-toggle"
-            aria-pressed={bittyVoiceEnabled}
-            aria-label={bittyVoiceEnabled ? strings.bittyVoiceOnLabel : strings.bittyVoiceOffLabel}
-            title={bittyVoiceEnabled ? strings.bittyVoiceOnLabel : strings.bittyVoiceOffLabel}
-            className="interactive-card flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border"
-            style={{
-              backgroundColor: bittyVoiceEnabled ? 'var(--app-surface)' : 'var(--app-surface-elevated)',
-              borderColor: bittyVoiceEnabled ? 'var(--app-border)' : 'var(--app-accent)',
-              color: bittyVoiceEnabled ? 'var(--app-accent)' : 'var(--app-text-muted)',
-            }}
-          >
-            {bittyVoiceEnabled ? (
-              <Volume2 className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <VolumeX className="h-5 w-5" aria-hidden="true" />
-            )}
-          </button>
+          {voiceSupported ? (
+            <button
+              type="button"
+              onClick={() => {
+                triggerTapFeedback(soundEnabled, hapticsEnabled);
+                if (bittyVoiceEnabled) {
+                  stopBittyVoice();
+                }
+                onToggleBittyVoice();
+              }}
+              data-testid="onboarding-voice-toggle"
+              aria-pressed={bittyVoiceEnabled}
+              aria-label={bittyVoiceEnabled ? strings.bittyVoiceOnLabel : strings.bittyVoiceOffLabel}
+              title={bittyVoiceEnabled ? strings.bittyVoiceOnLabel : strings.bittyVoiceOffLabel}
+              className="interactive-card flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border"
+              style={{
+                backgroundColor: bittyVoiceEnabled ? 'var(--app-surface)' : 'var(--app-surface-elevated)',
+                borderColor: bittyVoiceEnabled ? 'var(--app-border)' : 'var(--app-accent)',
+                color: bittyVoiceEnabled ? 'var(--app-accent)' : 'var(--app-text-muted)',
+              }}
+            >
+              {bittyVoiceEnabled ? (
+                <Volume2 className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+          ) : (
+            <span className="h-11 w-11 shrink-0" aria-hidden="true" />
+          )}
         </div>
 
         <p

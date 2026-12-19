@@ -17,8 +17,8 @@ import { APP_SEMVER, getStrings } from './l10n/strings';
 import { applyThemePresetToDocument, getThemePresetById } from './theme/presets';
 import { applyCodeFontSizeToDocument, applyUiFontToDocument } from './theme/fonts';
 import { transitionThemePreset } from './theme/themeTransition';
-import { setSfxMasterVolume } from './services/audioHapticService';
-import { stopBittyVoice } from './services/bittyVoice';
+import { installAudioGestureUnlock, setSfxMasterVolume } from './services/audioHapticService';
+import { isBittyVoiceSupportedForLocale, stopBittyVoice } from './services/bittyVoice';
 import {
   dispatchBittyNotification,
   InAppNotificationPayload,
@@ -607,6 +607,13 @@ export default function App() {
     return () => window.removeEventListener('languagechange', syncDeviceLocale);
   }, [progress.settings.languagePreference]);
 
+  // Immediately silence Bitty voice whenever active locale switches away from Indonesian
+  useEffect(() => {
+    if (!isBittyVoiceSupportedForLocale(progress.settings.locale)) {
+      stopBittyVoice();
+    }
+  }, [progress.settings.locale]);
+
   // Sync native Capacitor local notification schedule when enabled/updated (no-op in standard browsers)
   useEffect(() => {
     if (isAppWiped) return;
@@ -667,6 +674,8 @@ export default function App() {
   useEffect(() => {
     setSfxMasterVolume(progress.settings.sfxVolume);
   }, [progress.settings.sfxVolume]);
+
+  useEffect(() => installAudioGestureUnlock(), []);
 
   useEffect(() => {
     if (!progress.settings.bittyVoiceEnabled) {

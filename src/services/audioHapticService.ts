@@ -1,8 +1,15 @@
-import { playCuteSfx, setBittySfxVolume } from './bittyVoice';
+import {
+  computePerceptualSfxGain,
+  playCuteSfx,
+  setBittySfxVolume,
+  unlockBittyAudioContext,
+} from './bittyVoice';
 
 let audioCtx: AudioContext | null = null;
 let masterGainNode: GainNode | null = null;
-let masterVolumeScale = 0.7;
+let masterCompressorNode: DynamicsCompressorNode | null = null;
+let masterVolumePercent = 70;
+let masterVolumeScale = computePerceptualSfxGain(70);
 let lastSliderHapticAt = 0;
 
 export const DEFAULT_SFX_VOLUME = 70;
@@ -23,25 +30,70 @@ function getAudioNodes(): { ctx: AudioContext; master: GainNode } | null {
     audioCtx = new Ctor();
     masterGainNode = audioCtx.createGain();
     masterGainNode.gain.setValueAtTime(masterVolumeScale, audioCtx.currentTime);
-    masterGainNode.connect(audioCtx.destination);
+    if (typeof audioCtx.createDynamicsCompressor === 'function') {
+      masterCompressorNode = audioCtx.createDynamicsCompressor();
+      masterCompressorNode.threshold.setValueAtTime(-10, audioCtx.currentTime);
+      masterCompressorNode.knee.setValueAtTime(12, audioCtx.currentTime);
+      masterCompressorNode.ratio.setValueAtTime(6, audioCtx.currentTime);
+      masterCompressorNode.attack.setValueAtTime(0.003, audioCtx.currentTime);
+      masterCompressorNode.release.setValueAtTime(0.12, audioCtx.currentTime);
+      masterGainNode.connect(masterCompressorNode);
+      masterCompressorNode.connect(audioCtx.destination);
+    } else {
+      masterGainNode.connect(audioCtx.destination);
+    }
   }
   if (!masterGainNode) {
     masterGainNode = audioCtx.createGain();
     masterGainNode.gain.setValueAtTime(masterVolumeScale, audioCtx.currentTime);
-    masterGainNode.connect(audioCtx.destination);
+    if (masterCompressorNode) {
+      masterGainNode.connect(masterCompressorNode);
+    } else {
+      masterGainNode.connect(audioCtx.destination);
+    }
   }
   if (audioCtx.state === 'suspended') {
-    void audioCtx.resume();
+    void audioCtx.resume().catch(() => {});
   }
   return { ctx: audioCtx, master: masterGainNode };
 }
 
 /**
- * Sets the master SFX volume (0..100). 0 completely mutes audio, 70 = 0.7 gain scaling.
+ * Installs a one-shot passive gesture listener that synchronously resumes both shared
+ * AudioContext graphs on the user's first touch/pointer/key gesture on Android WebView & Web.
+ */
+export function installAudioGestureUnlock(): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  const unlock = () => {
+    const nodes = getAudioNodes();
+    const bittyRunning = unlockBittyAudioContext();
+    if (nodes?.ctx.state === 'running' && bittyRunning) {
+      cleanup();
+    }
+  };
+
+  const cleanup = () => {
+    window.removeEventListener('pointerdown', unlock, true);
+    window.removeEventListener('touchstart', unlock, true);
+    window.removeEventListener('keydown', unlock, true);
+  };
+
+  window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+  window.addEventListener('touchstart', unlock, { capture: true, passive: true });
+  window.addEventListener('keydown', unlock, { capture: true, passive: true });
+
+  return cleanup;
+}
+
+/**
+ * Sets the master SFX volume (0..100). 0 completely mutes audio; 70% is calibrated for
+ * crisp, punchy loudness on mobile phone speakers via master GainNode + DynamicsCompressorNode.
  */
 export function setSfxMasterVolume(volumePercent: number): void {
   const clamped = clampSfxVolume(volumePercent);
-  masterVolumeScale = clamped / 100;
+  masterVolumePercent = clamped;
+  masterVolumeScale = computePerceptualSfxGain(clamped);
   setBittySfxVolume(clamped);
   if (audioCtx && masterGainNode) {
     try {
@@ -53,7 +105,7 @@ export function setSfxMasterVolume(volumePercent: number): void {
 }
 
 export function getSfxMasterVolume(): number {
-  return Math.round(masterVolumeScale * 100);
+  return masterVolumePercent;
 }
 
 function playTone(
@@ -82,6 +134,14 @@ function playTone(
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
     osc.connect(gain);
     gain.connect(master);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore already-disconnected nodes
+      }
+    };
     osc.start(now);
     osc.stop(now + durationSec + 0.025);
   } catch {
@@ -182,18 +242,18 @@ export function hapticFolderClose(enabled: boolean): void {
   vibrateSafe([14, 18, 8]);
 }
 
-/** Soft preview click played when releasing the SFX volume slider */
+/** Crisp preview click played when releasing the SFX volume slider */
 export function triggerVolumePreviewClick(volumePercent: number, soundEnabled: boolean): void {
   setSfxMasterVolume(volumePercent);
   if (!soundEnabled || volumePercent <= 0) return;
-  playTone(620, 0.065, 'sine', 0.055, 0, 740);
+  playTone(620, 0.075, 'sine', 0.30, 0, 760);
 }
 
 /** Light tactile chip tap / UI button click */
 export function triggerTapFeedback(soundEnabled: boolean, hapticsEnabled: boolean): void {
   hapticTapLight(hapticsEnabled);
   if (soundEnabled) {
-    playTone(540, 0.055, 'sine', 0.045, 0, 620);
+    playTone(540, 0.06, 'sine', 0.24, 0, 640);
   }
 }
 
@@ -201,7 +261,7 @@ export function triggerTapFeedback(soundEnabled: boolean, hapticsEnabled: boolea
 export function triggerFolderPopFeedback(soundEnabled: boolean, hapticsEnabled: boolean): void {
   hapticPopMedium(hapticsEnabled);
   if (soundEnabled) {
-    playTone(480, 0.07, 'triangle', 0.048, 0, 660);
+    playTone(480, 0.075, 'triangle', 0.26, 0, 680);
   }
 }
 
@@ -209,8 +269,8 @@ export function triggerFolderPopFeedback(soundEnabled: boolean, hapticsEnabled: 
 export function triggerFolderOpenFeedback(soundEnabled: boolean, hapticsEnabled: boolean): void {
   hapticFolderOpen(hapticsEnabled);
   if (soundEnabled) {
-    playTone(420, 0.06, 'triangle', 0.042, 0, 560);
-    playTone(620, 0.08, 'sine', 0.046, 0.055, 760);
+    playTone(420, 0.068, 'triangle', 0.24, 0, 560);
+    playTone(620, 0.09, 'sine', 0.28, 0.055, 760);
   }
 }
 
@@ -218,8 +278,8 @@ export function triggerFolderOpenFeedback(soundEnabled: boolean, hapticsEnabled:
 export function triggerFolderCloseFeedback(soundEnabled: boolean, hapticsEnabled: boolean): void {
   hapticFolderClose(hapticsEnabled);
   if (soundEnabled) {
-    playTone(640, 0.06, 'sine', 0.04, 0, 460);
-    playTone(430, 0.07, 'triangle', 0.036, 0.045, 360);
+    playTone(640, 0.068, 'sine', 0.24, 0, 460);
+    playTone(430, 0.078, 'triangle', 0.22, 0.045, 360);
   }
 }
 
@@ -236,9 +296,9 @@ export function triggerBittyEasterEggFeedback(
 ): void {
   hapticBittyRapidTap(hapticsEnabled);
   if (soundEnabled) {
-    playTone(587.33, 0.06, 'triangle', 0.05, 0, 740);
-    playTone(783.99, 0.065, 'sine', 0.052, 0.055, 987.77);
-    playTone(1046.5, 0.11, 'sine', 0.058, 0.11, 1174.66);
+    playTone(587.33, 0.065, 'triangle', 0.28, 0, 740);
+    playTone(783.99, 0.072, 'sine', 0.30, 0.055, 987.77);
+    playTone(1046.5, 0.12, 'sine', 0.34, 0.11, 1174.66);
   }
 }
 
@@ -246,8 +306,8 @@ export function triggerBittyEasterEggFeedback(
 export function triggerRingFillFeedback(soundEnabled: boolean, hapticsEnabled: boolean): void {
   hapticRingFill(hapticsEnabled);
   if (soundEnabled) {
-    playTone(493.88, 0.08, 'sine', 0.05, 0, 659.25);
-    playTone(783.99, 0.14, 'triangle', 0.058, 0.065, 987.77);
+    playTone(493.88, 0.085, 'sine', 0.28, 0, 659.25);
+    playTone(783.99, 0.145, 'triangle', 0.32, 0.065, 987.77);
   }
 }
 
@@ -255,8 +315,8 @@ export function triggerRingFillFeedback(soundEnabled: boolean, hapticsEnabled: b
 export function triggerWarningFeedback(soundEnabled: boolean, hapticsEnabled: boolean): void {
   hapticWarning(hapticsEnabled);
   if (soundEnabled) {
-    playTone(260, 0.12, 'triangle', 0.055, 0, 190);
-    playTone(220, 0.12, 'sine', 0.045, 0.08, 175);
+    playTone(260, 0.125, 'triangle', 0.30, 0, 190);
+    playTone(220, 0.125, 'sine', 0.26, 0.08, 175);
   }
 }
 
@@ -299,8 +359,8 @@ export function triggerStarPopFeedback(
     3: 1046.5,
   };
   const freq = pitches[starNumber];
-  playTone(freq, 0.15, 'sine', 0.06, 0, freq * 1.06);
-  playTone(freq * 1.5, 0.12, 'triangle', 0.032, 0.03);
+  playTone(freq, 0.155, 'sine', 0.34, 0, freq * 1.06);
+  playTone(freq * 1.5, 0.125, 'triangle', 0.20, 0.03);
 }
 
 /** Lesson complete / Unit cleared / League promotion celebratory chord */
@@ -313,9 +373,9 @@ export function triggerCompleteFeedback(soundEnabled: boolean, hapticsEnabled: b
 export function triggerRewardRedeemFeedback(soundEnabled: boolean, hapticsEnabled: boolean): void {
   hapticSuccess(hapticsEnabled);
   if (soundEnabled) {
-    playTone(587.33, 0.1, 'sine', 0.06, 0);
-    playTone(880.0, 0.14, 'triangle', 0.065, 0.065);
-    playTone(1174.66, 0.22, 'sine', 0.065, 0.13);
+    playTone(587.33, 0.11, 'sine', 0.32, 0);
+    playTone(880.0, 0.145, 'triangle', 0.34, 0.065);
+    playTone(1174.66, 0.23, 'sine', 0.36, 0.13);
   }
 }
 
@@ -323,7 +383,7 @@ export function triggerRewardRedeemFeedback(soundEnabled: boolean, hapticsEnable
 export function triggerTourStepFeedback(soundEnabled: boolean, hapticsEnabled: boolean): void {
   hapticPopMedium(hapticsEnabled);
   if (soundEnabled) {
-    playTone(660, 0.05, 'sine', 0.04, 0, 740);
+    playTone(660, 0.058, 'sine', 0.24, 0, 740);
   }
 }
 
@@ -331,7 +391,7 @@ export function triggerTourStepFeedback(soundEnabled: boolean, hapticsEnabled: b
 export function triggerHintRevealFeedback(soundEnabled: boolean, hapticsEnabled: boolean): void {
   hapticPopMedium(hapticsEnabled);
   if (soundEnabled) {
-    playTone(440, 0.075, 'sine', 0.05, 0, 620);
-    playTone(660, 0.1, 'triangle', 0.038, 0.055);
+    playTone(440, 0.08, 'sine', 0.28, 0, 620);
+    playTone(660, 0.11, 'triangle', 0.22, 0.055);
   }
 }

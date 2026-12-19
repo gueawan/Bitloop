@@ -491,6 +491,7 @@ export interface AppStrings {
   bittyVoiceOffLabel: string;
   bittyVoiceShortOn: string;
   bittyVoiceShortOff: string;
+  bittyVoiceIndonesianOnlyNotice: string;
   // Auto Language Mode, Font Picker & Personality Notifications
   languageAutoLabel: string;
   languageIndonesiaLabel: string;
@@ -1037,6 +1038,7 @@ const idStrings: AppStrings = {
   bittyVoiceOffLabel: 'Suara Bitty Mati (Teks Saja)',
   bittyVoiceShortOn: 'Suara',
   bittyVoiceShortOff: 'Teks Saja',
+  bittyVoiceIndonesianOnlyNotice: 'Suara Bitty saat ini hanya tersedia dalam bahasa Indonesia.',
   languageAutoLabel: 'Ikuti Perangkat',
   languageIndonesiaLabel: 'Bahasa Indonesia',
   languageEnglishLabel: 'English',
@@ -1584,6 +1586,7 @@ const enStrings: AppStrings = {
   bittyVoiceOffLabel: 'Bitty Voice Off (Text Only)',
   bittyVoiceShortOn: 'Voice',
   bittyVoiceShortOff: 'Text Only',
+  bittyVoiceIndonesianOnlyNotice: "Bitty's voice is currently available in Indonesian only.",
   languageAutoLabel: 'Follow Device',
   languageIndonesiaLabel: 'Bahasa Indonesia',
   languageEnglishLabel: 'English',

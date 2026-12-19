@@ -27,7 +27,12 @@ import {
   triggerFolderPopFeedback,
   triggerTapFeedback,
 } from '../services/audioHapticService';
-import { playWelcomeBackVoiceOnce } from '../services/bittyVoice';
+import {
+  isBittyVoiceSupportedForLocale,
+  playBittyVoice,
+  playWelcomeBackVoiceOnce,
+  stopBittyVoice,
+} from '../services/bittyVoice';
 import { BitloopLogo } from '../components/BitloopLogo';
 import { BittyCompanion } from '../components/BittyCompanion';
 import { CrosshairGridBackdrop } from '../components/CrosshairGridBackdrop';
@@ -191,16 +196,24 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({
     };
   }, [splashFinished, bittyPersonality, locale, learnerName]);
 
-  // Play returning-user welcome greeting voice clip at most once per session (autoplay-safe)
+  const voiceSupported = isBittyVoiceSupportedForLocale(locale);
+
+  // Play returning-user welcome greeting voice clip at most once per session (Indonesian only)
   useEffect(() => {
-    if (!splashFinished || !bittyVoiceOn) return;
+    if (!splashFinished || !bittyVoiceOn || !voiceSupported) return;
     playWelcomeBackVoiceOnce({
       locale,
       personality: bittyPersonality,
       enabled: bittyVoiceOn,
       volumePercent: sfxVolume,
     });
-  }, [splashFinished, bittyVoiceOn, locale, bittyPersonality, sfxVolume]);
+  }, [splashFinished, bittyVoiceOn, voiceSupported, locale, bittyPersonality, sfxVolume]);
+
+  useEffect(() => {
+    return () => {
+      stopBittyVoice();
+    };
+  }, []);
 
   const handleTapBitty = () => {
     const now = Date.now();
@@ -214,10 +227,26 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({
     if (isRapidEasterEgg) {
       rapidTapTimestampsRef.current = [];
       triggerBittyEasterEggFeedback(soundOn, hapticsOn);
+      if (bittyVoiceOn && voiceSupported) {
+        playBittyVoice('bitty_rapid_tap', {
+          locale,
+          personality: bittyPersonality,
+          enabled: true,
+          volumePercent: sfxVolume,
+        });
+      }
       setBittyMood('easterEgg');
       setBittyMessage(pickNextBittyLine(bittyPersonality, 'rapidTap', locale, learnerName));
     } else {
       triggerBittyPokeFeedback(soundOn, hapticsOn);
+      if (bittyVoiceOn && voiceSupported) {
+        playBittyVoice('bitty_tap', {
+          locale,
+          personality: bittyPersonality,
+          enabled: true,
+          volumePercent: sfxVolume,
+        });
+      }
       setBittyMood('happy');
       setBittyMessage(pickNextBittyLine(bittyPersonality, 'welcomeTip', locale, learnerName));
     }
@@ -342,29 +371,31 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({
         {!isDesktopLayout && <div className="min-w-0">{brandWordmark}</div>}
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              triggerTapFeedback(soundOn, hapticsOn);
-              onToggleBittyVoice();
-            }}
-            data-testid="welcome-voice-toggle"
-            aria-pressed={bittyVoiceOn}
-            aria-label={bittyVoiceOn ? strings.bittyVoiceOnLabel : strings.bittyVoiceOffLabel}
-            title={bittyVoiceOn ? strings.bittyVoiceOnLabel : strings.bittyVoiceOffLabel}
-            className="interactive-card group flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full border"
-            style={{
-              backgroundColor: bittyVoiceOn ? 'var(--app-surface)' : 'var(--app-surface-elevated)',
-              borderColor: 'var(--app-border)',
-              color: bittyVoiceOn ? 'var(--app-accent)' : 'var(--app-text-muted)',
-            }}
-          >
-            {bittyVoiceOn ? (
-              <Volume2 size={20} className="icon-pop-hover" aria-hidden="true" />
-            ) : (
-              <VolumeX size={20} className="icon-pop-hover" aria-hidden="true" />
-            )}
-          </button>
+          {voiceSupported && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerTapFeedback(soundOn, hapticsOn);
+                onToggleBittyVoice();
+              }}
+              data-testid="welcome-voice-toggle"
+              aria-pressed={bittyVoiceOn}
+              aria-label={bittyVoiceOn ? strings.bittyVoiceOnLabel : strings.bittyVoiceOffLabel}
+              title={bittyVoiceOn ? strings.bittyVoiceOnLabel : strings.bittyVoiceOffLabel}
+              className="interactive-card group flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full border"
+              style={{
+                backgroundColor: bittyVoiceOn ? 'var(--app-surface)' : 'var(--app-surface-elevated)',
+                borderColor: 'var(--app-border)',
+                color: bittyVoiceOn ? 'var(--app-accent)' : 'var(--app-text-muted)',
+              }}
+            >
+              {bittyVoiceOn ? (
+                <Volume2 size={20} className="icon-pop-hover" aria-hidden="true" />
+              ) : (
+                <VolumeX size={20} className="icon-pop-hover" aria-hidden="true" />
+              )}
+            </button>
+          )}
 
           <button
             type="button"

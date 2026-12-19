@@ -48,7 +48,11 @@ import {
   triggerVolumePreviewClick,
   triggerWarningFeedback,
 } from '../services/audioHapticService';
-import { playBittyVoice, stopBittyVoice } from '../services/bittyVoice';
+import {
+  isBittyVoiceSupportedForLocale,
+  playBittyVoice,
+  stopBittyVoice,
+} from '../services/bittyVoice';
 import { BottomSheet } from '../components/BottomSheet';
 
 interface SettingsSheetProps {
@@ -94,6 +98,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const strings = getStrings(settings.locale);
   const activePreset = getThemePresetById(settings.themePresetId);
   const activeLangPref: LanguagePreference = settings.languagePreference ?? settings.locale ?? 'auto';
+  const bittyVoiceSupported = isBittyVoiceSupportedForLocale(settings.locale);
   const activeFontId: UiFontId = settings.uiFont ?? 'plus-jakarta';
   const isNativeNotif = isCapacitorLocalNotificationsAvailable();
 
@@ -257,12 +262,16 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     key={opt.id}
                     type="button"
                     data-testid={`settings-lang-${opt.id}`}
-                    onClick={() =>
+                    onClick={() => {
+                      const nextLocale = resolveAppLocale(opt.id);
+                      if (!isBittyVoiceSupportedForLocale(nextLocale)) {
+                        stopBittyVoice();
+                      }
                       onUpdateSettings({
                         languagePreference: opt.id,
-                        locale: resolveAppLocale(opt.id),
-                      })
-                    }
+                        locale: nextLocale,
+                      });
+                    }}
                     aria-pressed={isSelected}
                     className={`${
                       opt.spanFull ? 'col-span-2' : 'col-span-1'
@@ -289,6 +298,19 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     ? strings.languageIndonesiaLabel
                     : strings.languageEnglishLabel
                 )}
+              </p>
+            )}
+            {!bittyVoiceSupported && (
+              <p
+                data-testid="settings-lang-voice-notice"
+                className="rounded-[12px] border px-3 py-2 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--app-surface)',
+                  borderColor: 'var(--app-border)',
+                  color: 'var(--app-text-muted)',
+                }}
+              >
+                {strings.bittyVoiceIndonesianOnlyNotice}
               </p>
             )}
           </section>
@@ -678,72 +700,84 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
               </div>
 
-              {/* 1b. Bitty Voice Toggle (Spoken Clips vs Text-Only Mode) */}
+              {/* 1b. Bitty Voice Toggle (Spoken Clips vs Text-Only Mode; Indonesian only) */}
               <div
-                className="flex items-center justify-between gap-4 px-4 py-3.5"
+                className="flex flex-col gap-2 px-4 py-3.5"
                 style={{ borderColor: 'var(--app-border)' }}
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  {settings.bittyVoiceEnabled ? (
-                    <Mic
-                      className="h-5 w-5 shrink-0"
-                      style={{ color: 'var(--app-accent)' }}
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <MicOff
-                      className="h-5 w-5 shrink-0"
-                      style={{ color: 'var(--app-text-muted)' }}
-                      aria-hidden="true"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold" style={{ color: 'var(--app-text)' }}>
-                      {strings.bittyVoiceToggle}
-                    </p>
-                    <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>
-                      {strings.bittyVoiceToggleDesc}
-                    </p>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {bittyVoiceSupported && settings.bittyVoiceEnabled ? (
+                      <Mic
+                        className="h-5 w-5 shrink-0"
+                        style={{ color: 'var(--app-accent)' }}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <MicOff
+                        className="h-5 w-5 shrink-0"
+                        style={{ color: 'var(--app-text-muted)' }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold" style={{ color: 'var(--app-text)' }}>
+                        {strings.bittyVoiceToggle}
+                      </p>
+                      <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>
+                        {bittyVoiceSupported
+                          ? strings.bittyVoiceToggleDesc
+                          : strings.bittyVoiceIndonesianOnlyNotice}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                <button
-                  type="button"
-                  role="switch"
-                  data-testid="settings-bitty-voice-toggle"
-                  aria-checked={settings.bittyVoiceEnabled}
-                  aria-label={strings.bittyVoiceToggle}
-                  onClick={() => {
-                    const nextEnabled = !settings.bittyVoiceEnabled;
-                    if (!nextEnabled) {
-                      stopBittyVoice();
-                    }
-                    onUpdateSettings({ bittyVoiceEnabled: nextEnabled });
-                  }}
-                  className="flex min-h-[44px] min-w-[56px] shrink-0 cursor-pointer items-center justify-center rounded-full"
-                >
-                  <span
-                    className="relative flex h-8 w-14 items-center rounded-full border p-1 transition-colors"
-                    style={{
-                      backgroundColor: settings.bittyVoiceEnabled
-                        ? 'var(--app-accent)'
-                        : 'var(--app-surface)',
-                      borderColor: settings.bittyVoiceEnabled
-                        ? 'var(--app-accent)'
-                        : 'var(--app-border)',
+                  <button
+                    type="button"
+                    role="switch"
+                    data-testid="settings-bitty-voice-toggle"
+                    disabled={!bittyVoiceSupported}
+                    aria-checked={bittyVoiceSupported && settings.bittyVoiceEnabled}
+                    aria-label={strings.bittyVoiceToggle}
+                    onClick={() => {
+                      if (!bittyVoiceSupported) return;
+                      const nextEnabled = !settings.bittyVoiceEnabled;
+                      if (!nextEnabled) {
+                        stopBittyVoice();
+                      }
+                      onUpdateSettings({ bittyVoiceEnabled: nextEnabled });
                     }}
+                    className="flex min-h-[44px] min-w-[56px] shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <span
-                      className="h-5 w-5 rounded-full transition-transform"
+                      className="relative flex h-8 w-14 items-center rounded-full border p-1 transition-colors"
                       style={{
-                        backgroundColor: settings.bittyVoiceEnabled
-                          ? 'var(--app-on-accent)'
-                          : 'var(--app-text-muted)',
-                        transform: settings.bittyVoiceEnabled ? 'translateX(22px)' : 'translateX(0)',
+                        backgroundColor:
+                          bittyVoiceSupported && settings.bittyVoiceEnabled
+                            ? 'var(--app-accent)'
+                            : 'var(--app-surface)',
+                        borderColor:
+                          bittyVoiceSupported && settings.bittyVoiceEnabled
+                            ? 'var(--app-accent)'
+                            : 'var(--app-border)',
                       }}
-                    />
-                  </span>
-                </button>
+                    >
+                      <span
+                        className="h-5 w-5 rounded-full transition-transform"
+                        style={{
+                          backgroundColor:
+                            bittyVoiceSupported && settings.bittyVoiceEnabled
+                              ? 'var(--app-on-accent)'
+                              : 'var(--app-text-muted)',
+                          transform:
+                            bittyVoiceSupported && settings.bittyVoiceEnabled
+                              ? 'translateX(22px)'
+                              : 'translateX(0)',
+                        }}
+                      />
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {/* 2. Haptic Feedback Toggle */}
@@ -950,8 +984,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       onClick={() => {
                         triggerBittyPokeFeedback(settings.soundEnabled, settings.hapticsEnabled);
                         onUpdateSettings({ bittyPersonality: mode });
-                        if (settings.bittyVoiceEnabled) {
-                          playBittyVoice('onboarding_personality', {
+                        if (bittyVoiceSupported && settings.bittyVoiceEnabled) {
+                          playBittyVoice('onboarding_03_preview', {
                             locale: settings.locale,
                             personality: mode,
                             enabled: true,

@@ -4,16 +4,19 @@ All notable changes to Bitloop are documented in this file.
 Format follows semantic versioning with structured `[NEW]`, `[IMPROVED]`, and `[FIX]` entries.
 
 ## [v1.4.0] - 2026-12-19
-### Go (Golang), 16 Units per Language, 4-Section Path, Bitty Audio & Android APK
+### Go (Golang), 16 Units per Language, Static Bitty Voice, Firebase League, Offline PLN Tokens & Android APK
 - [NEW] Added `Go (Golang)` as the 8th programming language with 16 progressive units (80 levels), 16 syntax cheat sheets, and a monochrome SVG icon.
 - [NEW] Expanded all 7 existing languages (`Python`, `JavaScript`, `TypeScript`, `C++`, `HTML & CSS`, `Java`, `SQL`) from 12 to 16 units (80 levels each, 640 total levels) while preserving existing saved progress IDs.
 - [NEW] Added a 4-Section (`Section 1` to `Section 4`) learning path architecture in `LearningPathScreen` with a compact Section Switcher and portaled Section Picker (`z-40`) that mounts only 4 units at a time.
-- [NEW] Added hybrid Bitty audio (`bittyVoice.ts`) combining lazy-loaded `.mp3` clips with 0 KB Web Audio API interaction sounds and a 1-tap mute toggle in Onboarding, WelcomeScreen, and Settings.
-- [NEW] Added device-local timezone greetings, local `YYYY-MM-DD` streak tracking, `Auto` / `ID` / `EN` language selection, UI font picker (3 fonts + `Follow Device`), reactive `--code-font-size` (including `System`), and 19 mission badges.
-- [NEW] Added personality-driven reminders wired to `@capacitor/local-notifications`, 30-minute real-time heart regeneration (`MAX_HEARTS = 5`), unlimited Clues, and 2-tier Redeem Codes (SHA-256 Creator tokens + GitHub `redeem.json`).
+- [NEW] Replaced robotic browser/native TTS with static Bitty `.mp3` voice clips (`public/audio/bitty/`) across Onboarding, Home, and Lessons/Quizzes (`Normal`, `Sinis`, `Menggoda`), backed by strict single-channel interruptible playback (never overlaps), 0 KB Web Audio API SFX, and an Indonesian-only voice guard (hides voice buttons and shows a Settings notice when the active language is non-Indonesian).
+- [NEW] Replaced fake leaderboard bots with a real weekly Top 15 multiplayer League via Firebase Realtime Database REST API (zero-login anonymous `playerId`, local cache, pending retry queue, and Pull-to-Refresh sync).
+- [NEW] Added offline PLN-style 2-tier cryptographic redeem tokens (`BLP-XXXX-XXXX-XXXX-XXXX`, Crockford Base32 + HMAC-SHA256) with Creator vs. Player tier isolation, 6-char deterministic Device ID, replay protection, `.json` backup persistence, and local `npm run gen-token` CLI.
+- [NEW] Added device-local timezone greetings, local `YYYY-MM-DD` streak tracking, `Auto` / `ID` / `EN` language selection, UI font picker (3 fonts + `Follow Device`), reactive `--code-font-size` (including `System`), 19 mission badges, personality-driven `@capacitor/local-notifications`, 30-minute heart regeneration (`MAX_HEARTS = 5`), and unlimited Clues.
 - [NEW] Packaged Bitloop for Android with Capacitor 7 (`dev.gueawan.bitloop`), native Back button and Status Bar sync, custom `{>_}` adaptive launcher icons, and an automated GitHub Actions APK workflow.
-- [IMPROVED] Upgraded 3D folder popups to a single-element rAF spring with theme-cohesive tinted morphing and refreshed all 4 Light Mode presets (`Paper Sage`, `Crisp Mono`, `Berry Cream`, `Oat Caramel`) with `#FFFFFF` on dark accents.
-- [IMPROVED] Added native `getBoundingClientRect` FLIP block flight animations in `LessonScreen`, transparent `main.loop` terminal emblem with blinking cursor, and isolated 1-second timer components.
+- [IMPROVED] Calibrated real-device Android SFX loudness via a master `GainNode` + `DynamicsCompressorNode` limiter and perceptual volume curve, added first-gesture `AudioContext` unlock, debounced `localStorage` writes, memoized main screens, switched scroll listeners to passive, replaced the full-screen SVG mask background, and smoothed 3D folder open/close animations (`460ms`/`360ms` with stagger).
+- [IMPROVED] Upgraded Light Mode presets (`Paper Sage`, `Crisp Mono`, `Berry Cream`, `Oat Caramel`) with `#FFFFFF` on dark accents, added native `getBoundingClientRect` FLIP block flights in `LessonScreen`, transparent `main.loop` terminal emblem, and isolated 1-second timer components.
+- [FIX] Added native `WindowInsetsCompat` safe-area padding (`systemBars`, `displayCutout`, `ime`) in `MainActivity.java` for Android 14/15/16 edge-to-edge gesture and 3-button navigation.
+- [FIX] Moved `VITE_PLN_TOKEN_SECRET` out of source control into gitignored `.env.local` and GitHub Actions Secrets (`secrets.VITE_PLN_TOKEN_SECRET`).
 - [FIX] Switched live GitHub fetches (`about.json`, `redeem.json`, `CHANGELOG.md`, `league.json`) to CORS-safe simple GET requests with `?t=` cache busting on manual retry and detailed HTTP/timeout error diagnostics.
 
 ## [v1.3.3] - 2026-12-17

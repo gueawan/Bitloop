@@ -54,6 +54,11 @@ import {
   triggerStarPopFeedback,
   triggerTapFeedback,
 } from '../services/audioHapticService';
+import {
+  isBittyVoiceSupportedForLocale,
+  playBittyVoice,
+  stopBittyVoice,
+} from '../services/bittyVoice';
 import { CodeBlockChip } from '../components/CodeBlockChip';
 import { AnswerFeedbackSheet } from '../components/AnswerFeedbackSheet';
 import { LiveHtmlPreview } from '../components/LiveHtmlPreview';
@@ -154,10 +159,19 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
   const codePx = getCodeFontPx(progress.settings.codeFontSize);
   const soundOn = progress.settings.soundEnabled;
   const hapticsOn = progress.settings.hapticsEnabled;
+  const bittyVoiceOn =
+    (progress.settings.bittyVoiceEnabled ?? true) && isBittyVoiceSupportedForLocale(locale);
+  const sfxVolume = progress.settings.sfxVolume ?? 70;
   const motivationalOn = progress.settings.motivationalMessagesEnabled;
   const bittyPersonality = progress.settings.bittyPersonality ?? 'normal';
   const learnerName =
     progress.profile?.displayName?.trim() || strings.motivationalFallbackName;
+
+  useEffect(() => {
+    return () => {
+      stopBittyVoice();
+    };
+  }, []);
 
   const totalParts = useMemo(() => getLessonTotalParts(lesson), [lesson]);
   const activePartNumber = Math.max(1, Math.min(totalParts, partNumber));
@@ -418,6 +432,14 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     }
 
     triggerHintRevealFeedback(soundOn, hapticsOn);
+    if (bittyVoiceOn) {
+      playBittyVoice('lesson_hint', {
+        locale,
+        personality: bittyPersonality,
+        enabled: true,
+        volumePercent: sfxVolume,
+      });
+    }
     setHintStage(outcome.nextStage);
     if (outcome.nextStage === 1) {
       setHintBittyLine(pickNextBittyLine(bittyPersonality, 'hint', locale, learnerName));
@@ -688,9 +710,25 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
         setComboBonusXp((prev) => prev + milestone.bonusXp);
         setComboBonusPoints((prev) => prev + milestone.bonusPoints);
         triggerComboMilestoneFeedback(soundOn, hapticsOn);
+        if (bittyVoiceOn) {
+          playBittyVoice('lesson_combo', {
+            locale,
+            personality: bittyPersonality,
+            enabled: true,
+            volumePercent: sfxVolume,
+          });
+        }
       } else {
         setActiveMilestone(null);
         triggerCorrectFeedback(soundOn, hapticsOn);
+        if (bittyVoiceOn) {
+          playBittyVoice('lesson_correct', {
+            locale,
+            personality: bittyPersonality,
+            enabled: true,
+            volumePercent: sfxVolume,
+          });
+        }
       }
 
       if (motivationalOn) {
@@ -717,6 +755,12 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
       if (nextHearts !== progress.hearts) {
         setHeartPulseTick((n) => n + 1);
         onUpdateHearts(nextHearts);
+      }
+      if (bittyVoiceOn) {
+        playBittyVoice(
+          !isRefillMode && nextHearts === 1 ? 'lesson_low_hearts' : 'lesson_wrong',
+          { locale, personality: bittyPersonality, enabled: true, volumePercent: sfxVolume }
+        );
       }
       if (motivationalOn) {
         if (!isRefillMode && nextHearts === 1) {
@@ -810,6 +854,21 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
         : null;
 
     triggerCompleteFeedback(soundOn, hapticsOn);
+    if (bittyVoiceOn) {
+      const victoryClip = isRefillMode
+        ? 'lesson_hearts_refill'
+        : !completedWholeLesson
+        ? 'lesson_part_complete'
+        : lesson.isCheckpoint || lesson.isFinalBoss
+        ? 'lesson_unit_victory'
+        : 'lesson_level_up';
+      playBittyVoice(victoryClip, {
+        locale,
+        personality: bittyPersonality,
+        enabled: true,
+        volumePercent: sfxVolume,
+      });
+    }
 
     if (!isRefillMode && completedWholeLesson) {
       for (const timerId of starTimersRef.current) {
