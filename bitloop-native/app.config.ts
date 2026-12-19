@@ -1,0 +1,46 @@
+import { ExpoConfig, ConfigContext } from 'expo/config';
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: 'Bitloop',
+  slug: 'bitloop',
+  version: '1.4.0',
+  orientation: 'portrait',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'automatic',
+  android: {
+    package: 'dev.gueawan.bitloop',
+    versionCode: 140,
+    adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon.png',
+      backgroundColor: '#181214',
+    },
+    permissions: ['android.permission.POST_NOTIFICATIONS', 'android.permission.VIBRATE'],
+    ...({ edgeToEdgeEnabled: true } as Record<string, unknown>),
+  },
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: 'dev.gueawan.bitloop',
+  },
+  plugins: [
+    'expo-localization',
+    'expo-audio',
+    [
+      'expo-notifications',
+      {
+        color: '#FF8FA3',
+      },
+    ],
+    [
+      'expo-splash-screen',
+      {
+        backgroundColor: '#181214',
+        image: './assets/splash-icon.png',
+        imageWidth: 160,
+      },
+    ],
+  ],
+  extra: {
+    appSemver: '1.4.0',
+  },
+});
