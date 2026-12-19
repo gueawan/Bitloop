@@ -41,20 +41,29 @@ jobs:
         working-directory: bitloop-native
         env:
           EXPO_PUBLIC_PLN_TOKEN_SECRET: ${{ secrets.VITE_PLN_TOKEN_SECRET }}
-        run: npx expo prebuild --platform android --non-interactive
+        run: npx expo prebuild --platform android --clean --non-interactive
 
-      - name: Build Android Debug APK
+      - name: Configure arm64-v8a architecture for fast compact APK
+        working-directory: bitloop-native/android
+        run: |
+          if grep -q '^reactNativeArchitectures=' gradle.properties; then
+            sed -i 's/^reactNativeArchitectures=.*/reactNativeArchitectures=arm64-v8a/' gradle.properties
+          else
+            echo 'reactNativeArchitectures=arm64-v8a' >> gradle.properties
+          fi
+
+      - name: Build Standalone Android Release APK (arm64-v8a)
         working-directory: bitloop-native/android
         env:
           EXPO_PUBLIC_PLN_TOKEN_SECRET: ${{ secrets.VITE_PLN_TOKEN_SECRET }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 
       - name: Rename APK artifact
         run: |
           mkdir -p artifacts
-          cp bitloop-native/android/app/build/outputs/apk/debug/app-debug.apk artifacts/Bitloop-Native-v1.4.0.apk
+          cp bitloop-native/android/app/build/outputs/apk/release/app-release.apk artifacts/Bitloop-Native-v1.4.0.apk
 
       - name: Upload Bitloop-Native-v1.4.0.apk artifact
         uses: actions/upload-artifact@v4

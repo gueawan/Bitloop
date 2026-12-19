@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -51,6 +52,10 @@ const FEATURED_THEME_IDS = [
   'oat_caramel',
 ];
 
+void SplashScreen.preventAutoHideAsync().catch(() => {
+  // Ignore if splash screen auto-hide is already controlled or unavailable
+});
+
 function BitloopEmblemMark({ accent, glyph }: { accent: string; glyph: string }) {
   return (
     <Svg width={36} height={36} viewBox="0 0 160 160" fill="none">
@@ -87,6 +92,17 @@ function BitloopNativeShell() {
   const [leaguePlayers, setLeaguePlayers] = useState<RealLeaguePlayer[] | null>(null);
   const [leagueError, setLeagueError] = useState<string | null>(null);
   const voiceCursorRef = useRef(0);
+  const splashHiddenRef = useRef(false);
+
+  const hideSplashSafely = useCallback(async () => {
+    if (splashHiddenRef.current) return;
+    splashHiddenRef.current = true;
+    try {
+      await SplashScreen.hideAsync();
+    } catch {
+      // Ignore if splash screen was already hidden
+    }
+  }, []);
 
   const theme: ThemePreset = useMemo(() => {
     const id = FEATURED_THEME_IDS[themeIndex % FEATURED_THEME_IDS.length] ?? DEFAULT_THEME_PRESET_ID;
@@ -103,17 +119,27 @@ function BitloopNativeShell() {
 
   useEffect(() => {
     let mounted = true;
+    const fallbackTimer = setTimeout(() => {
+      void hideSplashSafely();
+    }, 350);
+
     void (async () => {
-      const playerId = await getOrCreatePlayerId();
-      if (mounted) {
-        setDeviceCode(deriveDeviceCode(playerId));
+      try {
+        const playerId = await getOrCreatePlayerId();
+        if (mounted) {
+          setDeviceCode(deriveDeviceCode(playerId));
+        }
+      } finally {
+        void hideSplashSafely();
       }
     })();
+
     return () => {
       mounted = false;
+      clearTimeout(fallbackTimer);
       stopBittyVoice();
     };
-  }, []);
+  }, [hideSplashSafely]);
 
   useEffect(() => {
     if (!voiceSupported) {
@@ -197,6 +223,9 @@ function BitloopNativeShell() {
   return (
     <SafeAreaView
       edges={['top', 'bottom', 'left', 'right']}
+      onLayout={() => {
+        void hideSplashSafely();
+      }}
       style={[styles.safeRoot, { backgroundColor: theme.bg }]}
     >
       <StatusBar style={theme.brightness === 'dark' ? 'light' : 'dark'} />

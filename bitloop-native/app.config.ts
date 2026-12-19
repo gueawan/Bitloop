@@ -23,6 +23,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: 'dev.gueawan.bitloop',
   },
   plugins: [
+    './plugins/withReleaseDebugSigning',
     'expo-localization',
     'expo-audio',
     [
@@ -36,7 +37,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         backgroundColor: '#181214',
         image: './assets/splash-icon.png',
-        imageWidth: 160,
+        imageWidth: 180,
+        resizeMode: 'contain',
+        dark: {
+          backgroundColor: '#181214',
+          image: './assets/splash-icon.png',
+        },
       },
     ],
   ],
