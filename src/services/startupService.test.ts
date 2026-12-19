@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -6,6 +8,7 @@ import {
   dismissUpdateOfferForSession,
   isUpdateOfferDismissedThisSession,
   parseUpdateOfferFromAboutJson,
+  syncAllRemoteContent,
 } from './startupService';
 import { resolveCodeFontCssValue } from '../theme/fonts';
 import {
@@ -142,4 +145,60 @@ test('folder close trajectory hovers vertically ABOVE folder slot at p=0.25 befo
   // At p=0.24 on close, X is already aligned to the folder slot center and Y is ~30px ABOVE the slot
   assert.ok(Math.abs(hoverPos.x - slotPos.x) < 0.5, 'Hover X must align straight above folder slot');
   assert.ok(hoverPos.y < slotPos.y - 20, `Hover Y (${hoverPos.y}) must sit clearly above slot Y (${slotPos.y})`);
+});
+
+test('syncAllRemoteContent refreshes about, CHANGELOG, league, redeem, and updates in parallel with CORS-safe GET and offline fallback', async () => {
+  const rootDir = process.cwd();
+  const aboutText = fs.readFileSync(path.join(rootDir, 'about.json'), 'utf8');
+  const changelogText = fs.readFileSync(path.join(rootDir, 'CHANGELOG.md'), 'utf8');
+  const leagueText = fs.readFileSync(path.join(rootDir, 'league.json'), 'utf8');
+  const redeemText = fs.readFileSync(path.join(rootDir, 'redeem.json'), 'utf8');
+
+  const requestedUrls: string[] = [];
+  const mockFetch = (async (url: string | URL, init?: RequestInit) => {
+    const str = String(url);
+    requestedUrls.push(str);
+    assert.equal(init?.headers, undefined, `Expected zero custom headers for ${str}`);
+    if (str.includes('/about.json')) return new Response(aboutText, { status: 200 });
+    if (str.includes('/CHANGELOG.md')) return new Response(changelogText, { status: 200 });
+    if (str.includes('/league.json')) return new Response(leagueText, { status: 200 });
+    if (str.includes('/redeem.json')) return new Response(redeemText, { status: 200 });
+    return new Response('Not Found', { status: 404 });
+  }) as typeof fetch;
+
+  const synced = await syncAllRemoteContent({
+    bustCache: true,
+    locale: 'id',
+    currentVersion: '1.4.0',
+    currentContentVersion: 1,
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(synced.anySucceeded, true);
+  assert.equal(synced.aboutFetched, true);
+  assert.equal(synced.releasesResult.fetchedFromRemote, true);
+  assert.equal(synced.leaguesResult.fetchedFromRemote, true);
+  assert.equal(synced.redeemFetched, true);
+  assert.equal(synced.updateResult.status, 'up_to_date');
+  assert.ok(requestedUrls.some((u) => /about\.json\?t=\d+$/.test(u)));
+  assert.ok(requestedUrls.some((u) => /CHANGELOG\.md\?t=\d+$/.test(u)));
+  assert.ok(requestedUrls.some((u) => /league\.json\?t=\d+$/.test(u)));
+  assert.ok(requestedUrls.some((u) => /redeem\.json\?t=\d+$/.test(u)));
+
+  // Unreachable network settles gracefully without throwing and returns anySucceeded=false
+  const offline = await syncAllRemoteContent({
+    bustCache: true,
+    locale: 'id',
+    currentVersion: '1.4.0',
+    currentContentVersion: 1,
+    fetchImpl: (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch,
+  });
+  assert.equal(offline.anySucceeded, false);
+  assert.equal(offline.aboutFetched, false);
+  assert.equal(offline.releasesResult.fetchedFromRemote, false);
+  assert.equal(offline.leaguesResult.fetchedFromRemote, false);
+  assert.equal(offline.redeemFetched, false);
+  assert.ok(offline.releasesResult.releases.length >= 9);
 });

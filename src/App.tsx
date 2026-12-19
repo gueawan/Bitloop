@@ -29,6 +29,7 @@ import {
   dismissUpdateOfferForSession,
   runStartupPipeline,
   StartupUpdateOffer,
+  syncAllRemoteContent,
 } from './services/startupService';
 import {
   exitNativeApp,
@@ -113,6 +114,7 @@ import {
 import { SpotlightTour, SpotlightTourStep } from './components/SpotlightTour';
 import { BottomNavBar, BottomNavTab } from './components/BottomNavBar';
 import { WipeDataConfirmModal } from './components/WipeDataConfirmModal';
+import { PullToRefresh } from './components/PullToRefresh';
 import { WipedExitScreen } from './components/WipedExitScreen';
 import { LegalDocModal } from './components/LegalDocModal';
 import { BittyNotificationBanner } from './components/BittyNotificationBanner';
@@ -1466,6 +1468,71 @@ export default function App() {
     setUpdateDialogState({ open: true, checking: false, result: res });
   }, [progress.contentVersion, syncAboutRemote, syncLeaguesRemote]);
 
+  const handlePullToRefreshAll = useCallback(async (): Promise<boolean> => {
+    setIsSyncingLeagues(true);
+    setIsSyncingReleases(true);
+    try {
+      const synced = await syncAllRemoteContent({
+        bustCache: true,
+        locale: progress.settings.locale,
+        currentVersion: APP_SEMVER,
+        currentContentVersion: progress.contentVersion,
+        timeoutMs: GITHUB_CONFIG.manualRequestTimeoutMs,
+      });
+
+      setAboutConfig(synced.aboutConfig);
+      setReleases(synced.releasesResult.releases);
+      setHasRemoteReleases(
+        synced.releasesResult.fetchedFromRemote ||
+          synced.releasesResult.releases.some((r) => r.source === 'github')
+      );
+      setLeaguesDataset(synced.leaguesResult.dataset);
+
+      setProgress((prev) => {
+        const rollover = reconcileWeeklyLeagueRollover(
+          prev.league,
+          prev.profile,
+          new Date(),
+          synced.leaguesResult.dataset
+        );
+        const nextContentVersion =
+          synced.updateResult.status === 'update_available' &&
+          synced.updateResult.hasContentUpdate &&
+          synced.updateResult.manifest
+            ? synced.updateResult.manifest.content_version
+            : prev.contentVersion;
+
+        if (!rollover.changed && nextContentVersion === prev.contentVersion) {
+          return prev;
+        }
+        return {
+          ...prev,
+          league: rollover.changed ? rollover.league : prev.league,
+          contentVersion: nextContentVersion,
+        };
+      });
+
+      if (
+        synced.updateResult.status === 'update_available' &&
+        synced.updateResult.hasContentUpdate &&
+        synced.updateResult.updatedCourses &&
+        synced.updateResult.updatedCourses.length > 0
+      ) {
+        saveCourseOverrides(synced.updateResult.updatedCourses);
+        setCatalog(getCourseCatalog());
+      }
+
+      if (synced.updateOffer) {
+        setUpdateOffer(synced.updateOffer);
+      }
+
+      return synced.anySucceeded;
+    } finally {
+      setIsSyncingLeagues(false);
+      setIsSyncingReleases(false);
+    }
+  }, [progress.settings.locale, progress.contentVersion]);
+
   const handleResetProgress = useCallback(() => {
     const fresh = createInitialProgress();
     setProgress((prev) => ({
@@ -1587,25 +1654,45 @@ export default function App() {
           <div className="relative z-10 overflow-x-clip">
             <div key={screenKey} className={screenAnimClass}>
               {route.screen === 'welcome' && (
-                <WelcomeScreen
-                  catalog={catalog}
-                  progress={progress}
-                  displayVersion={displayVersion}
-                  strings={strings}
-                  splashFinished={splashDone}
-                  isCoursesFolderOpen={isCoursesFolderOpen || isCoursesFolderEjected}
-                  isCheatSheetsLibraryOpen={isCheatSheetsLibraryOpen || isCheatSheetsFolderEjected}
-                  onOpenTour={handleOpenTour}
-                  onOpenAbout={handleOpenAbout}
-                  onOpenReleaseNotes={handleOpenReleaseNotes}
-                  onOpenImportSheet={handleOpenImportSheet}
-                  onOpenPointShop={handleOpenPointShop}
-                  onOpenAllCourses={handleOpenAllCourses}
-                  onOpenCheatSheetsLibrary={handleOpenCheatSheetsLibrary}
-                  onToggleBittyVoice={handleToggleBittyVoice}
-                  onContinueActiveLesson={() => void handleContinueActiveLessonDirect()}
-                  onOpenCoursePath={handleSelectCourse}
-                />
+                <PullToRefresh
+                  mode="window"
+                  locale={progress.settings.locale}
+                  disabled={
+                    isCoursesFolderOpen ||
+                    isCheatSheetsLibraryOpen ||
+                    isSettingsOpen ||
+                    isAboutOpen ||
+                    isReleaseNotesOpen ||
+                    isTourOpen ||
+                    isImportSheetOpen ||
+                    resourceModal.open ||
+                    updateDialogState.open ||
+                    Boolean(updateOffer) ||
+                    Boolean(activeLegalDoc)
+                  }
+                  onRefresh={handlePullToRefreshAll}
+                  testId="welcome-pull-to-refresh"
+                >
+                  <WelcomeScreen
+                    catalog={catalog}
+                    progress={progress}
+                    displayVersion={displayVersion}
+                    strings={strings}
+                    splashFinished={splashDone}
+                    isCoursesFolderOpen={isCoursesFolderOpen || isCoursesFolderEjected}
+                    isCheatSheetsLibraryOpen={isCheatSheetsLibraryOpen || isCheatSheetsFolderEjected}
+                    onOpenTour={handleOpenTour}
+                    onOpenAbout={handleOpenAbout}
+                    onOpenReleaseNotes={handleOpenReleaseNotes}
+                    onOpenImportSheet={handleOpenImportSheet}
+                    onOpenPointShop={handleOpenPointShop}
+                    onOpenAllCourses={handleOpenAllCourses}
+                    onOpenCheatSheetsLibrary={handleOpenCheatSheetsLibrary}
+                    onToggleBittyVoice={handleToggleBittyVoice}
+                    onContinueActiveLesson={() => void handleContinueActiveLessonDirect()}
+                    onOpenCoursePath={handleSelectCourse}
+                  />
+                </PullToRefresh>
               )}
 
               {route.screen === 'path' && (
@@ -1731,14 +1818,30 @@ export default function App() {
                     </div>
                   }
                 >
-                  <CompetitionScreen
-                    progress={progress}
-                    leaguesDataset={leaguesDataset}
-                    isSyncingLeagues={isSyncingLeagues}
-                    onRefreshLeagues={() => void syncLeaguesRemote(true)}
-                    onDismissRolloverBanner={handleDismissLeagueRolloverBanner}
-                    onJoinLeague={handleJoinLeague}
-                  />
+                  <PullToRefresh
+                    mode="window"
+                    locale={progress.settings.locale}
+                    disabled={
+                      isSettingsOpen ||
+                      isAboutOpen ||
+                      isReleaseNotesOpen ||
+                      resourceModal.open ||
+                      updateDialogState.open ||
+                      Boolean(updateOffer) ||
+                      Boolean(activeLegalDoc)
+                    }
+                    onRefresh={handlePullToRefreshAll}
+                    testId="competition-pull-to-refresh"
+                  >
+                    <CompetitionScreen
+                      progress={progress}
+                      leaguesDataset={leaguesDataset}
+                      isSyncingLeagues={isSyncingLeagues}
+                      onRefreshLeagues={() => void syncLeaguesRemote(true)}
+                      onDismissRolloverBanner={handleDismissLeagueRolloverBanner}
+                      onJoinLeague={handleJoinLeague}
+                    />
+                  </PullToRefresh>
                 </Suspense>
               )}
 
@@ -1890,6 +1993,7 @@ export default function App() {
                 strings={strings}
                 soundEnabled={progress.settings.soundEnabled}
                 hapticsEnabled={progress.settings.hapticsEnabled}
+                onPullRefresh={handlePullToRefreshAll}
                 onStartLearning={() => {
                   setIsReleaseNotesOpen(false);
                   if (route.screen !== 'lesson') {
@@ -1917,6 +2021,7 @@ export default function App() {
             locale={progress.settings.locale}
             aboutConfig={aboutConfig}
             strings={strings}
+            onPullRefresh={handlePullToRefreshAll}
             onOpenLegalDoc={handleOpenLegalDoc}
             onClose={handleCloseAbout}
           />

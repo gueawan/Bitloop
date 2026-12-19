@@ -132,32 +132,45 @@ export function sanitizeRemoteRedeemPayload(raw: unknown): RemoteRedeemPayload {
  * Fetches player event redeem codes from GitHub `redeem.json` with silent fallback.
  */
 export async function fetchRemoteRedeemCodes(
-  options?: { force?: boolean; fetchImpl?: typeof fetch; nowMs?: number }
+  options?: { force?: boolean; timeoutMs?: number; fetchImpl?: typeof fetch; nowMs?: number }
 ): Promise<RemoteRedeemPayload> {
+  const result = await fetchRemoteRedeemCodesWithMeta(options);
+  return result.payload;
+}
+
+export async function fetchRemoteRedeemCodesWithMeta(
+  options?: { force?: boolean; timeoutMs?: number; fetchImpl?: typeof fetch; nowMs?: number }
+): Promise<{ payload: RemoteRedeemPayload; fetchedFromRemote: boolean }> {
   const nowMs = options?.nowMs ?? Date.now();
   if (
     !options?.force &&
     cachedRemotePayload &&
     nowMs - cachedRemotePayload.fetchedAt < REMOTE_REDEEM_CACHE_TTL_MS
   ) {
-    return cachedRemotePayload.payload;
+    return { payload: cachedRemotePayload.payload, fetchedFromRemote: false };
   }
 
   try {
     const response = await safeFetch(GITHUB_CONFIG.redeemUrl, {
-      timeoutMs: GITHUB_CONFIG.manualRequestTimeoutMs,
+      timeoutMs: options?.timeoutMs ?? GITHUB_CONFIG.manualRequestTimeoutMs,
       fetchImpl: options?.fetchImpl,
       bustCache: true,
     });
     if (!response.ok) {
-      return cachedRemotePayload?.payload ?? { codes: [] };
+      return {
+        payload: cachedRemotePayload?.payload ?? { codes: [] },
+        fetchedFromRemote: false,
+      };
     }
     const raw: unknown = await response.json();
     const sanitized = sanitizeRemoteRedeemPayload(raw);
     cachedRemotePayload = { payload: sanitized, fetchedAt: nowMs };
-    return sanitized;
+    return { payload: sanitized, fetchedFromRemote: true };
   } catch {
-    return cachedRemotePayload?.payload ?? { codes: [] };
+    return {
+      payload: cachedRemotePayload?.payload ?? { codes: [] },
+      fetchedFromRemote: false,
+    };
   }
 }
 

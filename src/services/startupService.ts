@@ -12,8 +12,26 @@ import {
   parseRemoteAboutJson,
   REMOTE_ABOUT_STORAGE_KEY,
   ABOUT_LAST_SYNC_STORAGE_KEY,
+  syncAboutConfigFromGitHub,
 } from './aboutService';
-import { loadCachedLeaguesDataset } from './leagueService';
+import {
+  LeagueSyncResult,
+  loadCachedLeaguesDataset,
+  syncLeaguesFromGitHub,
+} from './leagueService';
+import {
+  fetchPublicReleaseNotes,
+  getBundledReleaseNotes,
+  ReleaseFetchResult,
+} from './releaseNotesService';
+import {
+  fetchRemoteRedeemCodesWithMeta,
+  RemoteRedeemPayload,
+} from './redeemService';
+import {
+  checkPublicGitHubUpdates,
+  UpdateCheckResult,
+} from '../utils/updateService';
 import { loadUserProgress, saveUserProgress } from './storageService';
 import { APP_SEMVER } from '../l10n/strings';
 
@@ -334,6 +352,163 @@ export async function runStartupPipeline(options?: {
     progress: syncedProgress,
     aboutConfig,
     leaguesDataset,
+    updateOffer,
+  };
+}
+
+export interface SyncAllRemoteOptions {
+  bustCache?: boolean;
+  locale?: AppLocale;
+  currentVersion?: string;
+  currentContentVersion?: number;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  storage?: Storage;
+}
+
+export interface SyncAllRemoteResult {
+  anySucceeded: boolean;
+  aboutConfig: AboutConfig;
+  aboutFetched: boolean;
+  releasesResult: ReleaseFetchResult;
+  leaguesResult: LeagueSyncResult;
+  redeemPayload: RemoteRedeemPayload;
+  redeemFetched: boolean;
+  updateResult: UpdateCheckResult;
+  updateOffer: StartupUpdateOffer | null;
+}
+
+/**
+ * Triggers a parallel, CORS-safe refresh of all GitHub-hosted Bitloop resources:
+ * - `about.json` (creator info & social links)
+ * - `CHANGELOG.md` (release notes)
+ * - `league.json` (season, tiers, rivals & rewards)
+ * - `redeem.json` (active player event codes)
+ * - App/content update status check
+ *
+ * Always settles gracefully without throwing or mutating local user progress.
+ */
+export async function syncAllRemoteContent(
+  options: SyncAllRemoteOptions = {}
+): Promise<SyncAllRemoteResult> {
+  const {
+    bustCache = true,
+    locale = 'id',
+    currentVersion = APP_SEMVER,
+    currentContentVersion = 1,
+    timeoutMs = MANUAL_UPDATE_TIMEOUT_MS,
+    fetchImpl,
+    storage,
+  } = options;
+
+  const fallbackAbout = loadCachedAboutConfig(storage);
+  const fallbackLeagues = loadCachedLeaguesDataset(storage);
+  const fallbackReleases: ReleaseFetchResult = {
+    releases: getBundledReleaseNotes(locale),
+    latestVersion: `v${currentVersion.replace(/^v/i, '')}`,
+    fetchedFromRemote: false,
+    hasNewerThanBundled: false,
+  };
+  const fallbackUpdate: UpdateCheckResult = {
+    status: 'offline_or_error',
+    hasContentUpdate: false,
+    hasApkUpdate: false,
+    errorKind: 'network',
+    errorMessage: 'Network request failed',
+  };
+
+  const [aboutSettled, releasesSettled, leaguesSettled, redeemSettled, updateSettled] =
+    await Promise.allSettled([
+      syncAboutConfigFromGitHub({
+        force: true,
+        timeoutMs,
+        fetchImpl,
+        storage,
+      }),
+      fetchPublicReleaseNotes({
+        locale,
+        timeoutMs,
+        bustCache,
+        fetchImpl,
+      }),
+      syncLeaguesFromGitHub({
+        force: true,
+        timeoutMs,
+        fetchImpl,
+        storage,
+      }),
+      fetchRemoteRedeemCodesWithMeta({
+        force: true,
+        timeoutMs,
+        fetchImpl,
+      }),
+      checkPublicGitHubUpdates({
+        manifestUrl: GITHUB_CONFIG.aboutUrl,
+        currentAppVersion: currentVersion,
+        currentContentVersion,
+        timeoutMs,
+        bustCache,
+        fetchImpl,
+      }),
+    ]);
+
+  const aboutConfig =
+    aboutSettled.status === 'fulfilled' ? aboutSettled.value.config : fallbackAbout;
+  const aboutFetched =
+    aboutSettled.status === 'fulfilled' ? aboutSettled.value.fetchedFromRemote : false;
+
+  const releasesResult =
+    releasesSettled.status === 'fulfilled' ? releasesSettled.value : fallbackReleases;
+
+  const leaguesResult: LeagueSyncResult =
+    leaguesSettled.status === 'fulfilled'
+      ? leaguesSettled.value
+      : { dataset: fallbackLeagues, fetchedFromRemote: false };
+
+  const redeemPayload =
+    redeemSettled.status === 'fulfilled' ? redeemSettled.value.payload : { codes: [] };
+  const redeemFetched =
+    redeemSettled.status === 'fulfilled' ? redeemSettled.value.fetchedFromRemote : false;
+
+  const updateResult =
+    updateSettled.status === 'fulfilled' ? updateSettled.value : fallbackUpdate;
+
+  let updateOffer: StartupUpdateOffer | null = null;
+  if (
+    updateResult.status === 'update_available' &&
+    updateResult.hasApkUpdate &&
+    updateResult.manifest
+  ) {
+    const offer = parseUpdateOfferFromAboutJson(
+      {
+        latestVersion: updateResult.manifest.latest_apk_version,
+        updateUrl: updateResult.manifest.apk_download_url,
+        changelog: updateResult.manifest.changelog,
+      },
+      currentVersion,
+      locale
+    );
+    if (offer && !isUpdateOfferDismissedThisSession(offer.latestVersion)) {
+      updateOffer = offer;
+    }
+  }
+
+  const anySucceeded =
+    aboutFetched ||
+    releasesResult.fetchedFromRemote ||
+    leaguesResult.fetchedFromRemote ||
+    redeemFetched ||
+    updateResult.status !== 'offline_or_error';
+
+  return {
+    anySucceeded,
+    aboutConfig,
+    aboutFetched,
+    releasesResult,
+    leaguesResult,
+    redeemPayload,
+    redeemFetched,
+    updateResult,
     updateOffer,
   };
 }

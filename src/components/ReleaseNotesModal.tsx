@@ -14,6 +14,7 @@ import { triggerTapFeedback } from '../services/audioHapticService';
 import { classifyInlineCodeToken } from '../utils/inlineCodeFormat';
 import { BitloopLogo } from './BitloopLogo';
 import { BottomSheet } from './BottomSheet';
+import { PullToRefresh } from './PullToRefresh';
 
 interface ReleaseNotesModalProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ interface ReleaseNotesModalProps {
   strings: AppStrings;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
+  onPullRefresh?: () => Promise<boolean>;
   onStartLearning: () => void;
   onOpenAbout?: () => void;
   onClose: () => void;
@@ -96,6 +98,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
   strings,
   soundEnabled,
   hapticsEnabled,
+  onPullRefresh,
   onStartLearning,
   onClose,
 }) => {
@@ -171,8 +174,16 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
         </button>
       </div>
 
-      {/* Scrollable Body (overscroll-contain + cleanly clipped inside rounded sheet) */}
-      <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
+      {/* Scrollable Body with Pull-to-Refresh (overscroll-contain + cleanly clipped inside rounded sheet) */}
+      <PullToRefresh
+        mode="container"
+        locale={locale}
+        disabled={!onPullRefresh}
+        onRefresh={onPullRefresh ?? (async () => false)}
+        testId="release-notes-pull-to-refresh"
+        className="flex-1 overflow-y-auto overscroll-contain"
+        contentClassName="space-y-4 px-5 py-4"
+      >
         {/* Top Local Info Card */}
         <div
           className="flex items-start gap-3 rounded-[16px] border p-3.5"
@@ -322,7 +333,7 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({
             );
           })}
         </div>
-      </div>
+      </PullToRefresh>
 
       {/* Footer: Don't Show Again Checkbox + Start Learning Primary CTA + GitHub/Info Secondary */}
       <div

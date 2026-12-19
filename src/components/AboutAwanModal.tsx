@@ -6,6 +6,7 @@ import { AboutConfig } from '../services/aboutService';
 import { LegalDocKind } from '../services/legalDocsService';
 import { BitloopLogo } from './BitloopLogo';
 import { BottomSheet } from './BottomSheet';
+import { PullToRefresh } from './PullToRefresh';
 
 interface AboutAwanModalProps {
   isOpen: boolean;
@@ -13,6 +14,7 @@ interface AboutAwanModalProps {
   locale: AppLocale;
   aboutConfig: AboutConfig;
   strings: AppStrings;
+  onPullRefresh?: () => Promise<boolean>;
   onOpenLegalDoc?: (kind: LegalDocKind) => void;
   onClose: () => void;
 }
@@ -83,6 +85,7 @@ export const AboutAwanModal: React.FC<AboutAwanModalProps> = React.memo(
     locale,
     aboutConfig,
     strings,
+    onPullRefresh,
     onOpenLegalDoc,
     onClose,
   }) => {
@@ -145,8 +148,16 @@ export const AboutAwanModal: React.FC<AboutAwanModalProps> = React.memo(
           </button>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="pb-safe flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5">
+        {/* Scrollable Body with Pull-to-Refresh */}
+        <PullToRefresh
+          mode="container"
+          locale={locale}
+          disabled={!onPullRefresh}
+          onRefresh={onPullRefresh ?? (async () => false)}
+          testId="about-pull-to-refresh"
+          className="pb-safe flex-1 overflow-y-auto overscroll-contain"
+          contentClassName="space-y-5 px-5 py-5"
+        >
           {/* Creator Message (synced from about.json or bundled fallback) */}
           <div
             className="rounded-[16px] border p-4"
@@ -256,7 +267,7 @@ export const AboutAwanModal: React.FC<AboutAwanModalProps> = React.memo(
               </button>
             </div>
           )}
-        </div>
+        </PullToRefresh>
       </BottomSheet>
     );
   }
