@@ -220,4 +220,3 @@ Bitloop dirilis di bawah lisensi [Creative Commons Attribution-NonCommercial-Sha
 | Melakukan fork, memodifikasi, menambah fitur, atau mengadaptasi kode untuk proyek non-komersial. | **Menghapus atribusi atau mengklaim karya sendiri:** Menghapus nama pembuat asli, menghapus file lisensi, atau mengklaim Bitloop sebagai karya asli buatan sendiri. |
 | Mendistribusikan ulang atau men-deploy versi modifikasi ke publik, selama seluruh kode sumber hasil modifikasi tetap terbuka di bawah lisensi yang sama (`CC BY-NC-SA 4.0`) dan mencantumkan kredit yang jelas kepada pembuat asli (`@gueawan`) beserta tautan ke [repositori asli](https://github.com/gueawan/Bitloop). | **Mengubah lisensi:** Mengganti lisensi fork atau karya turunan ke lisensi yang lebih permisif (seperti MIT) atau lisensi tertutup (proprietary). |
 
-Jika tertarik untuk kerja sama atau lisensi komersial, hubungi pembuat secara langsung melalui GitHub di [@gueawan](https://github.com/gueawan).
