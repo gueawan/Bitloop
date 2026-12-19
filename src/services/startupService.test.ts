@@ -163,6 +163,9 @@ test('syncAllRemoteContent refreshes about, CHANGELOG, league, redeem, and updat
     if (str.includes('/CHANGELOG.md')) return new Response(changelogText, { status: 200 });
     if (str.includes('/league.json')) return new Response(leagueText, { status: 200 });
     if (str.includes('/redeem.json')) return new Response(redeemText, { status: 200 });
+    if (str.includes('/leagues/') && str.includes('limitToLast=15')) {
+      return new Response('null', { status: 200 });
+    }
     return new Response('Not Found', { status: 404 });
   }) as typeof fetch;
 
@@ -171,6 +174,7 @@ test('syncAllRemoteContent refreshes about, CHANGELOG, league, redeem, and updat
     locale: 'id',
     currentVersion: '1.4.0',
     currentContentVersion: 1,
+    leagueTierId: 'bronze',
     fetchImpl: mockFetch,
   });
 
@@ -178,12 +182,15 @@ test('syncAllRemoteContent refreshes about, CHANGELOG, league, redeem, and updat
   assert.equal(synced.aboutFetched, true);
   assert.equal(synced.releasesResult.fetchedFromRemote, true);
   assert.equal(synced.leaguesResult.fetchedFromRemote, true);
+  assert.equal(synced.realLeaderboardResult.fetchedFromRemote, true);
+  assert.equal(synced.realLeaderboardResult.players.length, 0);
   assert.equal(synced.redeemFetched, true);
   assert.equal(synced.updateResult.status, 'up_to_date');
   assert.ok(requestedUrls.some((u) => /about\.json\?t=\d+$/.test(u)));
   assert.ok(requestedUrls.some((u) => /CHANGELOG\.md\?t=\d+$/.test(u)));
   assert.ok(requestedUrls.some((u) => /league\.json\?t=\d+$/.test(u)));
   assert.ok(requestedUrls.some((u) => /redeem\.json\?t=\d+$/.test(u)));
+  assert.ok(requestedUrls.some((u) => /\/leagues\/\d{4}-W\d{2}\/bronze\.json\?orderBy=%22xp%22&limitToLast=15$/.test(u)));
 
   // Unreachable network settles gracefully without throwing and returns anySucceeded=false
   const offline = await syncAllRemoteContent({

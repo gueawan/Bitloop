@@ -314,14 +314,16 @@ export interface RedeemRewardBundle {
   hearts?: number;
   clues?: number;
   points?: number;
+  xp?: number;
   refillHeartsToMax?: boolean;
 }
 
 /**
- * Applies a combined reward bundle (Creator Token or GitHub Event Code):
+ * Applies a combined reward bundle (Offline PLN Token, Creator Token, or GitHub Event Code):
  * - Hearts strictly capped at maxHearts (5)
  * - Clues uncapped (unlimited)
  * - Points added to balance
+ * - XP added to total XP and weekly League XP
  */
 export function applyRedeemBundleToProgress(
   progress: UserProgress,
@@ -331,15 +333,18 @@ export function applyRedeemBundleToProgress(
   const heartDelta = Math.max(0, Math.floor(bundle.hearts ?? 0));
   const clueDelta = Math.max(0, Math.floor(bundle.clues ?? 0));
   const pointDelta = Math.max(0, Math.floor(bundle.points ?? 0));
+  const xpDelta = Math.max(0, Math.floor(bundle.xp ?? 0));
 
   const nextHearts = bundle.refillHeartsToMax
     ? maxHearts
     : Math.min(maxHearts, progress.hearts + heartDelta);
   const nextClues = progress.clues + clueDelta;
   const nextPoints = progress.points + pointDelta;
+  const nextXp = progress.xp + xpDelta;
 
   return {
     ...progress,
+    xp: nextXp,
     hearts: nextHearts,
     lastHeartRegenAt:
       nextHearts >= maxHearts ? null : progress.lastHeartRegenAt ?? null,
@@ -348,6 +353,13 @@ export function applyRedeemBundleToProgress(
     cluesDepletedAt: nextClues > 0 ? null : progress.cluesDepletedAt,
     points: nextPoints,
     gems: nextPoints,
+    league:
+      xpDelta > 0
+        ? {
+            ...progress.league,
+            weeklyXp: progress.league.weeklyXp + xpDelta,
+          }
+        : progress.league,
   };
 }
 
@@ -1422,6 +1434,21 @@ export function validateProgressBackup(raw: unknown): {
             new Set((obj.recentCourseIds as unknown[]).filter((id): id is string => typeof id === 'string'))
           ).slice(0, 5)
         : [],
+      ...(typeof obj.devicePlayerId === 'string' &&
+      /^[a-zA-Z0-9_-]{8,64}$/.test(obj.devicePlayerId.trim())
+        ? { devicePlayerId: obj.devicePlayerId.trim() }
+        : {}),
+      ...(Array.isArray(obj.claimedRedeemCodes)
+        ? {
+            claimedRedeemCodes: Array.from(
+              new Set(
+                (obj.claimedRedeemCodes as unknown[])
+                  .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+                  .map((c) => c.trim().toUpperCase())
+              )
+            ).slice(0, 500),
+          }
+        : {}),
       contentVersion: typeof obj.contentVersion === 'number' ? Math.max(1, obj.contentVersion) : 1,
       bestCombo:
         typeof obj.bestCombo === 'number' && Number.isFinite(obj.bestCombo) && obj.bestCombo >= 0

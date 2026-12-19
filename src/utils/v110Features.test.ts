@@ -231,10 +231,10 @@ test('computeFolderFlipDelta and single-element FLIP keyframes target exact 48x4
   assert.equal(delta.dy, -126);
   assert.equal(delta.scale, FOLDER_COLLAPSED_SCALE);
 
-  assert.equal(FOLDER_OPEN_DURATION_MS, 340);
-  assert.equal(FOLDER_CLOSE_DURATION_MS, 260);
+  assert.equal(FOLDER_OPEN_DURATION_MS, 460);
+  assert.equal(FOLDER_CLOSE_DURATION_MS, 360);
   assert.equal(FOLDER_REDUCED_DURATION_MS, 150);
-  assert.equal(FOLDER_SCRIM_DURATION_MS, 200);
+  assert.equal(FOLDER_SCRIM_DURATION_MS, 260);
   assert.equal(FOLDER_COLLAPSED_SCALE, 0.08);
 
   // Open keyframes: 0 (scale 0.08, opacity 0) -> 0.28 (opacity 1) -> 1 (center scale 1)

@@ -38,22 +38,23 @@ export interface FolderFlightFrame {
   scrimOpacity: number;
 }
 
-export const FOLDER_OPEN_DURATION_MS = 340;
-export const FOLDER_CLOSE_DURATION_MS = 260;
+export const FOLDER_OPEN_DURATION_MS = 460;
+export const FOLDER_CLOSE_DURATION_MS = 360;
+export const FOLDER_OPEN_STAGGER_MS = 60;
 export const FOLDER_REDUCED_DURATION_MS = 150;
-export const FOLDER_SCRIM_DURATION_MS = 200;
+export const FOLDER_SCRIM_DURATION_MS = 260;
 export const FOLDER_COLLAPSED_SCALE = 0.08;
 
-// Balanced sweet-spot damped springs (~295ms open settle, ~250ms close settle).
+// Deliberate, silky damped springs (~460ms open settle + 60ms flap stagger, ~360ms close settle).
 export const FOLDER_OPEN_SPRING: FolderSpringConfig = {
-  stiffness: 600,
-  damping: 43,
+  stiffness: 240,
+  damping: 30,
   mass: 1,
 };
 
 export const FOLDER_CLOSE_SPRING: FolderSpringConfig = {
-  stiffness: 980,
-  damping: 56,
+  stiffness: 420,
+  damping: 39,
   mass: 1,
 };
 

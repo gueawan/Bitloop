@@ -5,6 +5,7 @@ import {
   LeagueRolloverBanner,
   LeagueState,
   LeagueTierId,
+  RealLeaguePlayer,
   RemoteLeaguesDataset,
   RemoteLeagueTierConfig,
   UserProfile,
@@ -409,19 +410,81 @@ export function buildWeeklyLeaderboard(
   });
 }
 
+export function parseCompactAvatarId(avatarId: string, fallbackSeed = 'bitloop'): AvatarConfig {
+  const trimmed = avatarId.trim();
+  const match = /^([mf]):(\d+):(\d+):(\d+):(\d+):(\d+):(\d+):(\d+):(\d+)$/.exec(trimmed);
+  if (!match) {
+    return avatarConfigFromSeed(trimmed || fallbackSeed);
+  }
+  return clampAvatarConfig({
+    gender: match[1] === 'f' ? 'female' : 'male',
+    bgIndex: Number(match[2]),
+    skinIndex: Number(match[3]),
+    expression: Number(match[4]),
+    hairStyle: Number(match[5]),
+    hairColor: Number(match[6]),
+    accessory: Number(match[7]),
+    outfitStyle: Number(match[8]),
+    shirtIndex: Number(match[9]),
+  });
+}
+
 /**
- * Rolls over weekly league progress whenever the active weekId (from synced `leagues.json`
- * or local ISO week key) advances beyond the user's saved `lastLeagueWeekId` / `weekKey`.
- * Calculates Promotion / Stay / Demotion strictly when official GitHub standings exist,
+ * Builds the weekly Top 15 leaderboard strictly from real Firebase multiplayer players.
+ * Zero fake/bot players are ever fabricated.
+ */
+export function buildRealWeeklyLeaderboard(
+  players: readonly RealLeaguePlayer[],
+  myPlayerId: string,
+  tier: LeagueTierId,
+  remoteDataset?: RemoteLeaguesDataset | null
+): LeaderboardEntry[] {
+  if (!Array.isArray(players) || players.length === 0) {
+    return [];
+  }
+
+  const { promotionTop, demotionBottom } = getTierThresholds(tier, remoteDataset);
+
+  const sorted = [...players].sort((a, b) => {
+    if (b.xp !== a.xp) return b.xp - a.xp;
+    if (a.updatedAt !== b.updatedAt) return a.updatedAt - b.updatedAt;
+    return a.playerId.localeCompare(b.playerId);
+  });
+
+  return sorted.map((player, idx) => {
+    const rank = idx + 1;
+    return {
+      id: player.playerId,
+      rank,
+      name: player.name,
+      username: player.username || generateUsernameFromName(player.name),
+      avatar: parseCompactAvatarId(player.avatarId, player.playerId),
+      weeklyXp: Math.max(0, Math.floor(player.xp)),
+      streak: typeof player.streak === 'number' && player.streak >= 0 ? Math.floor(player.streak) : 0,
+      isCurrentUser: Boolean(myPlayerId && player.playerId === myPlayerId),
+      zone: getZoneForRank(rank, tier, sorted.length, promotionTop, demotionBottom),
+    };
+  });
+}
+
+/**
+ * Rolls over weekly league progress whenever the active ISO week (`YYYY-Www`) advances beyond
+ * the user's saved `lastLeagueWeekId` / `weekKey`.
+ * Calculates Promotion / Stay / Demotion from the previous week's real standings (or legacy dataset),
  * resets `weeklyXp` to 0, and attaches a one-time weekly result banner for joined players.
  */
 export function reconcileWeeklyLeagueRollover(
   league: LeagueState,
   profile: UserProfile,
   now: Date = new Date(),
-  remoteDataset?: RemoteLeaguesDataset | null
+  remoteDataset?: RemoteLeaguesDataset | null,
+  realPlayers?: readonly RealLeaguePlayer[],
+  myPlayerId?: string
 ): { league: LeagueState; changed: boolean } {
-  const targetWeekId = remoteDataset?.weekId?.trim() || getLocalWeekKey(now);
+  const localWeekId = getLocalWeekKey(now);
+  const remoteWeekId = remoteDataset?.weekId?.trim() || '';
+  const targetWeekId =
+    remoteWeekId && remoteWeekId > localWeekId ? remoteWeekId : localWeekId;
   const savedWeekId = league.lastLeagueWeekId?.trim() || league.weekKey;
 
   if (savedWeekId === targetWeekId) {
@@ -441,8 +504,13 @@ export function reconcileWeeklyLeagueRollover(
   let nextTier = league.tier;
   let banner: LeagueRolloverBanner | null = league.pendingRolloverBanner ?? null;
 
-  if (league.joined && hasOfficialLeagueStandings(remoteDataset, league.tier)) {
-    const board = buildWeeklyLeaderboard(league, profile, remoteDataset);
+  const hasRealBoard = Boolean(realPlayers && realPlayers.length > 0 && myPlayerId);
+  const hasLegacyBoard = !hasRealBoard && hasOfficialLeagueStandings(remoteDataset, league.tier);
+
+  if (league.joined && (hasRealBoard || hasLegacyBoard)) {
+    const board = hasRealBoard
+      ? buildRealWeeklyLeaderboard(realPlayers!, myPlayerId!, league.tier, remoteDataset)
+      : buildWeeklyLeaderboard(league, profile, remoteDataset);
     const userRow = board.find((e) => e.isCurrentUser);
     const currentIdx = LEAGUE_ORDER.indexOf(league.tier);
     let outcome: 'promoted' | 'stayed' | 'demoted' = 'stayed';
@@ -455,15 +523,17 @@ export function reconcileWeeklyLeagueRollover(
       outcome = 'demoted';
     }
 
-    banner = {
-      fromWeekId: savedWeekId,
-      toWeekId: targetWeekId,
-      previousTier: league.tier,
-      nextTier,
-      outcome,
-      finalRank: userRow?.rank ?? board.length,
-      previousWeeklyXp: league.weeklyXp,
-    };
+    if (userRow || league.weeklyXp > 0) {
+      banner = {
+        fromWeekId: savedWeekId,
+        toWeekId: targetWeekId,
+        previousTier: league.tier,
+        nextTier,
+        outcome,
+        finalRank: userRow?.rank ?? board.length + 1,
+        previousWeeklyXp: league.weeklyXp,
+      };
+    }
   }
 
   return {

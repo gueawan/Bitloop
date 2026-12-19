@@ -8,6 +8,7 @@ import {
   CourseMeta,
   FolderOriginRect,
   Lesson,
+  RealLeaguePlayer,
   RemoteLeaguesDataset,
   Unit,
   UserProgress,
@@ -49,6 +50,7 @@ import {
   loadUserProgress,
   markOnboardingCompleted,
   markTourCompleted,
+  restoreDeviceIdentityFromBackup,
   saveCourseOverrides,
   saveUserProgress,
   wipeAllAppData,
@@ -68,8 +70,14 @@ import {
   syncAboutConfigFromGitHub,
 } from './services/aboutService';
 import {
+  fetchRealLeaderboard,
+  flushPendingLeagueSync,
+  getCurrentLeagueWeekId,
+  getOrCreatePlayerId,
   loadCachedLeaguesDataset,
+  loadCachedRealLeaderboard,
   syncLeaguesFromGitHub,
+  syncMyLeagueScore,
 } from './services/leagueService';
 import {
   applyCooldownRecovery,
@@ -176,6 +184,7 @@ const TOUR_TARGET_IDS = [
 
 export default function App() {
   const autostart = useMemo(() => isAutostartMode(), []);
+  const [myPlayerId, setMyPlayerId] = useState<string>(() => getOrCreatePlayerId());
   const [aboutConfig, setAboutConfig] = useState<AboutConfig>(() => loadCachedAboutConfig());
   const [leaguesDataset, setLeaguesDataset] = useState<RemoteLeaguesDataset>(() =>
     loadCachedLeaguesDataset()
@@ -186,16 +195,25 @@ export default function App() {
     const loaded = loadUserProgress();
     const withCooldown = applyCooldownRecovery(loaded).progress;
     const initialLeagues = loadCachedLeaguesDataset();
+    const initialPlayers = loadCachedRealLeaderboard(
+      withCooldown.league.tier,
+      withCooldown.league.lastLeagueWeekId || withCooldown.league.weekKey
+    );
     const rollover = reconcileWeeklyLeagueRollover(
       withCooldown.league,
       withCooldown.profile,
       new Date(),
-      initialLeagues
+      initialLeagues,
+      initialPlayers,
+      getOrCreatePlayerId()
     );
     return rollover.changed
       ? { ...withCooldown, league: rollover.league }
       : withCooldown;
   });
+  const [realLeaguePlayers, setRealLeaguePlayers] = useState<RealLeaguePlayer[]>(() =>
+    loadCachedRealLeaderboard(progress.league.tier)
+  );
   const [catalog, setCatalog] = useState<CourseMeta[]>([]);
   const [route, setRoute] = useState<ActiveRoute>(() => getInitialRoute());
   const [navDirection, setNavDirection] = useState<'tab' | 'forward' | 'back'>('tab');
@@ -358,24 +376,54 @@ export default function App() {
     setAboutConfig(result.config);
   }, []);
 
-  const syncLeaguesRemote = useCallback(async (force: boolean) => {
-    setIsSyncingLeagues(true);
-    try {
-      const result = await syncLeaguesFromGitHub({ force });
-      setLeaguesDataset(result.dataset);
-      setProgress((prev) => {
-        const rollover = reconcileWeeklyLeagueRollover(
-          prev.league,
-          prev.profile,
-          new Date(),
-          result.dataset
-        );
-        return rollover.changed ? { ...prev, league: rollover.league } : prev;
+  const syncLeaguesRemote = useCallback(
+    async (force: boolean) => {
+      setIsSyncingLeagues(true);
+      try {
+        const tierId = progress.league.tier;
+        const [metaResult, boardResult] = await Promise.all([
+          syncLeaguesFromGitHub({ force }),
+          fetchRealLeaderboard({ tierId, force }),
+        ]);
+        setLeaguesDataset(metaResult.dataset);
+        setRealLeaguePlayers(boardResult.players);
+        setProgress((prev) => {
+          const rollover = reconcileWeeklyLeagueRollover(
+            prev.league,
+            prev.profile,
+            new Date(),
+            metaResult.dataset,
+            boardResult.players,
+            myPlayerId
+          );
+          return rollover.changed ? { ...prev, league: rollover.league } : prev;
+        });
+      } finally {
+        setIsSyncingLeagues(false);
+      }
+    },
+    [progress.league.tier, myPlayerId]
+  );
+
+  // Automatically flush any queued offline league score push when connectivity returns
+  useEffect(() => {
+    const handleOnline = () => {
+      void flushPendingLeagueSync().then((flushed) => {
+        if (flushed) {
+          void fetchRealLeaderboard({ tierId: progress.league.tier, force: true }).then((res) => {
+            setRealLeaguePlayers(res.players);
+          });
+        }
       });
-    } finally {
-      setIsSyncingLeagues(false);
-    }
-  }, []);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [progress.league.tier]);
+
+  // Reload cached real players whenever tier changes
+  useEffect(() => {
+    setRealLeaguePlayers(loadCachedRealLeaderboard(progress.league.tier));
+  }, [progress.league.tier]);
 
   useEffect(() => {
     if (!splashDone || !onboardingDone || isAppWiped) return;
@@ -634,10 +682,40 @@ export default function App() {
     }
   }, [progress.settings.animationsEnabled]);
 
+  const latestProgressRef = useRef<UserProgress>(progress);
+  latestProgressRef.current = progress;
+  const isAppWipedRef = useRef<boolean>(isAppWiped);
+  isAppWipedRef.current = isAppWiped;
+
+  // Debounce synchronous localStorage serialization (250ms) so taps and animations
+  // stay lock-free on Android WebView, while flushing immediately on pagehide/background.
   useEffect(() => {
     if (isAppWiped) return;
-    saveUserProgress(progress);
+    const timer = window.setTimeout(() => {
+      if (!isAppWipedRef.current) {
+        saveUserProgress(latestProgressRef.current);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [progress, isAppWiped]);
+
+  useEffect(() => {
+    const flushNow = () => {
+      if (!isAppWipedRef.current) {
+        saveUserProgress(latestProgressRef.current);
+      }
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      document.removeEventListener('visibilitychange', onVisChange);
+      flushNow();
+    };
+  }, []);
 
   // Event-driven exact timeout recovery watcher (zero 1Hz App polling; wakes only when a heart/clue tick is due or tab returns)
   const hasActiveCooldown =
@@ -944,6 +1022,8 @@ export default function App() {
     []
   );
   const handleImportRestoredProgress = useCallback((restored: UserProgress) => {
+    const identity = restoreDeviceIdentityFromBackup(restored);
+    setMyPlayerId(identity.playerId);
     const recovered = applyCooldownRecovery(restored).progress;
     const rollover = reconcileWeeklyLeagueRollover(
       recovered.league,
@@ -1089,9 +1169,27 @@ export default function App() {
     return { ok: outcome.ok, reason: outcome.reason };
   }, [progress]);
 
-  const handleApplyRedeemReward = useCallback((reward: RedeemRewardBundle) => {
-    setProgress((prev) => applyRedeemBundleToProgress(prev, reward));
-  }, []);
+  const handleApplyRedeemReward = useCallback(
+    (reward: RedeemRewardBundle) => {
+      setProgress((prev) => applyRedeemBundleToProgress(prev, reward));
+      if (reward.xp && reward.xp > 0) {
+        const nextWeeklyXp = progress.league.weeklyXp + Math.floor(reward.xp);
+        const currentTier = progress.league.tier;
+        void syncMyLeagueScore({
+          tierId: currentTier,
+          xp: nextWeeklyXp,
+          profile: progress.profile,
+          streak: progress.streak,
+          playerId: myPlayerId,
+        }).then(() =>
+          fetchRealLeaderboard({ tierId: currentTier, force: true }).then((res) => {
+            setRealLeaguePlayers(res.players);
+          })
+        );
+      }
+    },
+    [progress.league.weeklyXp, progress.league.tier, progress.profile, progress.streak, myPlayerId]
+  );
 
   const handleClaimUnitChest = useCallback(
     (unitId: string): boolean => {
@@ -1329,8 +1427,39 @@ export default function App() {
 
         return claimNewlyUnlockedAchievementBonuses(updatedProgress, catalog).progress;
       });
+
+      // Push updated real weekly XP to Firebase RTDB (only when > 0) and refresh Top 15
+      const nextWeeklyXp = progress.league.weeklyXp + result.xpEarned;
+      if (nextWeeklyXp > 0) {
+        const currentTier = progress.league.tier;
+        const nextStreak = computeUpdatedStreak(
+          progress.streak,
+          progress.lastStudyDate,
+          getLocalIsoDate()
+        ).streak;
+        void syncMyLeagueScore({
+          tierId: currentTier,
+          xp: nextWeeklyXp,
+          profile: progress.profile,
+          streak: nextStreak,
+          playerId: myPlayerId,
+        }).then(() =>
+          fetchRealLeaderboard({ tierId: currentTier, force: true }).then((res) => {
+            setRealLeaguePlayers(res.players);
+          })
+        );
+      }
     },
-    [route, catalog]
+    [
+      route,
+      catalog,
+      progress.league.weeklyXp,
+      progress.league.tier,
+      progress.profile,
+      progress.streak,
+      progress.lastStudyDate,
+      myPlayerId,
+    ]
   );
 
   const handleCompleteOnboarding = useCallback(
@@ -1362,15 +1491,35 @@ export default function App() {
   );
 
   const handleJoinLeague = useCallback(() => {
+    const currentWeekId = getCurrentLeagueWeekId();
     setProgress((prev) => ({
       ...prev,
       league: {
         ...prev.league,
         joined: true,
-        lastLeagueWeekId: prev.league.lastLeagueWeekId ?? leaguesDataset.weekId,
+        weekKey: currentWeekId,
+        lastLeagueWeekId: prev.league.lastLeagueWeekId ?? currentWeekId,
       },
     }));
-  }, [leaguesDataset.weekId]);
+    if (progress.league.weeklyXp > 0) {
+      void syncMyLeagueScore({
+        tierId: progress.league.tier,
+        xp: progress.league.weeklyXp,
+        profile: progress.profile,
+        streak: progress.streak,
+        playerId: myPlayerId,
+      }).then(() => void syncLeaguesRemote(true));
+    } else {
+      void syncLeaguesRemote(true);
+    }
+  }, [
+    progress.league.weeklyXp,
+    progress.league.tier,
+    progress.profile,
+    progress.streak,
+    myPlayerId,
+    syncLeaguesRemote,
+  ]);
 
   const handleDismissLeagueRolloverBanner = useCallback(() => {
     setProgress((prev) => ({
@@ -1393,8 +1542,26 @@ export default function App() {
           avatar: patch.avatar,
         },
       }));
+      void syncMyLeagueScore({
+        tierId: progress.league.tier,
+        xp: progress.league.weeklyXp,
+        profile: {
+          displayName: patch.displayName,
+          username: patch.username,
+          avatar: patch.avatar,
+        },
+        streak: progress.streak,
+        playerId: myPlayerId,
+        forceProfileUpdate: true,
+      }).then((pushRes) => {
+        if (pushRes.synced) {
+          void fetchRealLeaderboard({ tierId: progress.league.tier, force: true }).then((res) => {
+            setRealLeaguePlayers(res.players);
+          });
+        }
+      });
     },
-    []
+    [progress.league.tier, progress.league.weeklyXp, progress.streak, myPlayerId]
   );
 
   const handleRequestWipeData = useCallback(() => {
@@ -1477,6 +1644,7 @@ export default function App() {
         locale: progress.settings.locale,
         currentVersion: APP_SEMVER,
         currentContentVersion: progress.contentVersion,
+        leagueTierId: progress.league.tier,
         timeoutMs: GITHUB_CONFIG.manualRequestTimeoutMs,
       });
 
@@ -1487,13 +1655,16 @@ export default function App() {
           synced.releasesResult.releases.some((r) => r.source === 'github')
       );
       setLeaguesDataset(synced.leaguesResult.dataset);
+      setRealLeaguePlayers(synced.realLeaderboardResult.players);
 
       setProgress((prev) => {
         const rollover = reconcileWeeklyLeagueRollover(
           prev.league,
           prev.profile,
           new Date(),
-          synced.leaguesResult.dataset
+          synced.leaguesResult.dataset,
+          synced.realLeaderboardResult.players,
+          myPlayerId
         );
         const nextContentVersion =
           synced.updateResult.status === 'update_available' &&
@@ -1531,7 +1702,7 @@ export default function App() {
       setIsSyncingLeagues(false);
       setIsSyncingReleases(false);
     }
-  }, [progress.settings.locale, progress.contentVersion]);
+  }, [progress.settings.locale, progress.contentVersion, progress.league.tier, myPlayerId]);
 
   const handleResetProgress = useCallback(() => {
     const fresh = createInitialProgress();
@@ -1836,6 +2007,8 @@ export default function App() {
                     <CompetitionScreen
                       progress={progress}
                       leaguesDataset={leaguesDataset}
+                      realPlayers={realLeaguePlayers}
+                      myPlayerId={myPlayerId}
                       isSyncingLeagues={isSyncingLeagues}
                       onRefreshLeagues={() => void syncLeaguesRemote(true)}
                       onDismissRolloverBanner={handleDismissLeagueRolloverBanner}

@@ -180,7 +180,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = React.memo(
         data-testid="bottom-nav-bar"
         aria-label="Primary Navigation"
         className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4"
-        style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+        style={{ paddingBottom: 'var(--app-nav-bottom-pad, max(12px, env(safe-area-inset-bottom, 0px)))' }}
       >
         <div
           data-tour-id="tour-bottom-nav"
@@ -241,7 +241,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = React.memo(
                 {isAccount && (
                   <span
                     data-testid="bottom-nav-avatar-badge"
-                    className="flex h-[30px] w-[30px] shrink-0 items-center justify-center overflow-hidden rounded-full transition-shadow"
+                    className="flex h-[30px] w-[30px] shrink-0 items-center justify-center overflow-hidden rounded-full"
                     style={{
                       boxShadow: isActive
                         ? '0 0 0 2px var(--app-nav-active-fg)'

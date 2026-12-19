@@ -56,6 +56,10 @@ export interface AppStrings {
   redeemInvalid: string;
   redeemAlreadyUsed: string;
   redeemExpired: string;
+  redeemWrongDevice: string;
+  redeemDeviceIdLabel: string;
+  redeemCopyDeviceId: string;
+  redeemCopiedDeviceId: string;
   redeemSuccessSummary: (parts: string, label?: string) => string;
   redeemHeartsFullLabel: string;
   redeemSuccessHearts: (amount: number) => string;
@@ -551,6 +555,10 @@ const idStrings: AppStrings = {
   redeemInvalid: 'Kode tidak valid. Periksa kembali huruf dan formatnya.',
   redeemAlreadyUsed: 'Kode ini sudah pernah diklaim di perangkat ini.',
   redeemExpired: 'Kode ini sudah kedaluwarsa dan tidak bisa diklaim lagi.',
+  redeemWrongDevice: 'Token ini terkunci untuk perangkat lain.',
+  redeemDeviceIdLabel: 'ID Perangkat',
+  redeemCopyDeviceId: 'Salin',
+  redeemCopiedDeviceId: 'Tersalin',
   redeemSuccessSummary: (parts, label) =>
     label ? `${label}: ${parts} berhasil ditambahkan!` : `Berhasil! ${parts} ditambahkan ke akun kamu.`,
   redeemHeartsFullLabel: 'Hati penuh (5/5)',
@@ -844,11 +852,11 @@ const idStrings: AppStrings = {
   leagueDiamondKeepRank: 'Pertahankan posisimu di puncak Liga Berlian',
   leaguePromotionHintN: (count) => `${count} besar naik liga minggu depan`,
   leagueDemotionHintN: (count) => `${count} terbawah turun liga minggu depan`,
-  leagueRefreshAria: 'Perbarui data liga dari GitHub',
-  leagueOfficialEmptyTitle: 'Klasemen Resmi Belum Tersedia',
+  leagueRefreshAria: 'Perbarui papan peringkat liga',
+  leagueOfficialEmptyTitle: 'Belum Ada Pemain Minggu Ini',
   leagueOfficialEmptyDesc:
-    'Belum ada data klasemen resmi dari GitHub. Data liga akan muncul otomatis setelah musim resmi dipublikasikan.',
-  leagueRefreshFromGitHub: 'Muat Ulang dari GitHub',
+    'Belum ada pemain di liga minggu ini. Selesaikan 1 pelajaran untuk masuk papan peringkat!',
+  leagueRefreshFromGitHub: 'Muat Ulang Papan Peringkat',
   leagueRolloverPromotedTitle: (tierName) => `Naik ke ${tierName}!`,
   leagueRolloverStayedTitle: (tierName) => `Bertahan di ${tierName}`,
   leagueRolloverDemotedTitle: (tierName) => `Turun ke ${tierName}`,
@@ -1092,6 +1100,10 @@ const enStrings: AppStrings = {
   redeemInvalid: 'Invalid code. Double-check the characters and try again.',
   redeemAlreadyUsed: 'This code has already been claimed on this device.',
   redeemExpired: 'This code has expired and can no longer be claimed.',
+  redeemWrongDevice: 'This token is locked to another device.',
+  redeemDeviceIdLabel: 'Device ID',
+  redeemCopyDeviceId: 'Copy',
+  redeemCopiedDeviceId: 'Copied',
   redeemSuccessSummary: (parts, label) =>
     label ? `${label}: ${parts} added!` : `Success! ${parts} added to your profile.`,
   redeemHeartsFullLabel: 'Hearts full (5/5)',
@@ -1385,11 +1397,11 @@ const enStrings: AppStrings = {
   leagueDiamondKeepRank: 'Hold your spot at the top of Diamond League',
   leaguePromotionHintN: (count) => `Top ${count} advance next week`,
   leagueDemotionHintN: (count) => `Bottom ${count} drop next week`,
-  leagueRefreshAria: 'Refresh league data from GitHub',
-  leagueOfficialEmptyTitle: 'Official Standings Not Published Yet',
+  leagueRefreshAria: 'Refresh league leaderboard',
+  leagueOfficialEmptyTitle: 'No Players This Week Yet',
   leagueOfficialEmptyDesc:
-    'No official league standings from GitHub yet. Standings will appear automatically once the official season is published.',
-  leagueRefreshFromGitHub: 'Refresh from GitHub',
+    'No players in this week\'s league yet. Complete 1 lesson to join the leaderboard!',
+  leagueRefreshFromGitHub: 'Refresh Leaderboard',
   leagueRolloverPromotedTitle: (tierName) => `Promoted to ${tierName}!`,
   leagueRolloverStayedTitle: (tierName) => `Stayed in ${tierName}`,
   leagueRolloverDemotedTitle: (tierName) => `Moved to ${tierName}`,

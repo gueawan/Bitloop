@@ -25,6 +25,9 @@ export function isNativeAndroid(): boolean {
  * Safely no-ops in standard web browsers.
  */
 export async function syncNativeStatusBar(preset: ThemePreset): Promise<void> {
+  if (typeof document !== 'undefined' && isNativeAndroid()) {
+    document.documentElement.setAttribute('data-native-android', 'true');
+  }
   if (!isNativeCapacitorApp()) return;
   try {
     await StatusBar.setStyle({

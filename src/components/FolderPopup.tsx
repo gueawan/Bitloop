@@ -6,6 +6,7 @@ import {
   evaluateFolderFlightFrame,
   FOLDER_CLOSE_SPRING,
   FOLDER_OPEN_SPRING,
+  FOLDER_OPEN_STAGGER_MS,
   FOLDER_REDUCED_DURATION_MS,
   FolderSlotGeometry,
   FolderSpringState,
@@ -303,7 +304,12 @@ export const FolderPopup: React.FC<FolderPopupProps> = ({
       // Paint initial slot frame synchronously before browser first paint.
       applyFrame(springStateRef.current.value, geometry, 'open', isCompact);
 
+      // Subtle 60ms stagger when starting from closed so the 3D folder flap visibly tilts open
+      // right before the paper sheet rises smoothly out of the top pocket.
+      const staggerDelayMs = springStateRef.current.value < 0.05 ? FOLDER_OPEN_STAGGER_MS : 0;
+      let staggerTimer: number | null = null;
       let lastTime = performance.now();
+
       const stepOpen = (now: number) => {
         if (cancelled) return;
         const dt = (now - lastTime) / 1000;
@@ -326,10 +332,26 @@ export const FolderPopup: React.FC<FolderPopupProps> = ({
         rafIdRef.current = window.requestAnimationFrame(stepOpen);
       };
 
-      rafIdRef.current = window.requestAnimationFrame(stepOpen);
+      const startSpringLoop = () => {
+        if (cancelled) return;
+        lastTime = performance.now();
+        rafIdRef.current = window.requestAnimationFrame(stepOpen);
+      };
+
+      if (staggerDelayMs > 0) {
+        staggerTimer = window.setTimeout(() => {
+          staggerTimer = null;
+          startSpringLoop();
+        }, staggerDelayMs);
+      } else {
+        startSpringLoop();
+      }
 
       return () => {
         cancelled = true;
+        if (staggerTimer !== null) {
+          window.clearTimeout(staggerTimer);
+        }
         stopFrameLoop();
       };
     }

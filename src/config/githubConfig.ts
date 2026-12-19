@@ -7,9 +7,26 @@
 export const GITHUB_REPO_OWNER = 'gueawan';
 export const GITHUB_REPO_NAME = 'Bitloop';
 
+const DEFAULT_FIREBASE_LEAGUE_BASE_URL =
+  'https://bitloop-league-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+function resolveFirebaseLeagueBaseUrl(): string {
+  try {
+    const env = (import.meta as { env?: Record<string, string | undefined> })?.env;
+    const custom = env?.VITE_FIREBASE_LEAGUE_URL?.trim();
+    if (custom && /^https?:\/\//i.test(custom)) {
+      return custom.replace(/\/+$/, '');
+    }
+  } catch {
+    // Ignore when running outside Vite bundler
+  }
+  return DEFAULT_FIREBASE_LEAGUE_BASE_URL;
+}
+
 export const GITHUB_CONFIG = {
   owner: GITHUB_REPO_OWNER,
   repo: GITHUB_REPO_NAME,
+  firebaseLeagueBaseUrl: resolveFirebaseLeagueBaseUrl(),
   releasesApiUrl: `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases?per_page=5`,
   rawReleasesFallbackUrl: `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/main/releases.json`,
   rawChangelogUrl: `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/main/CHANGELOG.md`,

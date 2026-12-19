@@ -1,14 +1,14 @@
 {
-  "version": 1,
+  "version": 2,
   "seasonId": "2026-W51",
   "weekId": "2026-W51",
   "seasonName": {
-    "id": "Musim Pembuka Bitloop",
-    "en": "Bitloop Opening Season"
+    "id": "Musim Mingguan Bitloop",
+    "en": "Bitloop Weekly Season"
   },
   "seasonTitle": {
-    "id": "Musim Pembuka Bitloop",
-    "en": "Bitloop Opening Season"
+    "id": "Musim Mingguan Bitloop",
+    "en": "Bitloop Weekly Season"
   },
   "endsAt": "2026-12-27T23:59:59Z",
   "promotionCount": 5,
@@ -24,77 +24,27 @@
     "bronze": {
       "promotionTop": 5,
       "demotionBottom": 0,
-      "rewardPoints": 50,
-      "rivals": [
-        { "id": "br_1", "name": "Raka Pratama", "username": "rakapratama", "xp": 240, "streak": 9, "avatarSeed": "m_raka_py" },
-        { "id": "br_2", "name": "Nadia Putri", "username": "nadiacode", "xp": 195, "streak": 6, "avatarSeed": "f_nadia_js" },
-        { "id": "br_3", "name": "Bima Sakti", "username": "bimasakti", "xp": 160, "streak": 5, "avatarSeed": "m_bima_go" },
-        { "id": "br_4", "name": "Salsa Kirana", "username": "salsakirana", "xp": 135, "streak": 4, "avatarSeed": "f_salsa_web" },
-        { "id": "br_5", "name": "Fajar Nugroho", "username": "fajardev", "xp": 110, "streak": 4, "avatarSeed": "m_fajar_sql" },
-        { "id": "br_6", "name": "Dina Kartika", "username": "dinakartika", "xp": 85, "streak": 3, "avatarSeed": "f_dina_java" },
-        { "id": "br_7", "name": "Alif Rahman", "username": "alifrahman", "xp": 65, "streak": 2, "avatarSeed": "m_alif_cpp" },
-        { "id": "br_8", "name": "Tari Wulandari", "username": "tariwulan", "xp": 45, "streak": 1, "avatarSeed": "f_tari_ts" }
-      ]
+      "rewardPoints": 50
     },
     "silver": {
       "promotionTop": 5,
       "demotionBottom": 3,
-      "rewardPoints": 75,
-      "rivals": [
-        { "id": "sv_1", "name": "Dimas Mahendra", "username": "dimasmahendra", "xp": 410, "streak": 14, "avatarSeed": "m_dimas_go" },
-        { "id": "sv_2", "name": "Alya Rahma", "username": "alyarahma", "xp": 355, "streak": 11, "avatarSeed": "f_alya_ts" },
-        { "id": "sv_3", "name": "Galih Permana", "username": "galihpermana", "xp": 310, "streak": 9, "avatarSeed": "m_galih_py" },
-        { "id": "sv_4", "name": "Larasati Dewi", "username": "larasdev", "xp": 265, "streak": 8, "avatarSeed": "f_laras_js" },
-        { "id": "sv_5", "name": "Bagus Setiawan", "username": "bagussetiawan", "xp": 225, "streak": 6, "avatarSeed": "m_bagus_java" },
-        { "id": "sv_6", "name": "Putri Aulia", "username": "putriaulia", "xp": 185, "streak": 5, "avatarSeed": "f_putri_sql" },
-        { "id": "sv_7", "name": "Ilham Fauzi", "username": "ilhamfauzi", "xp": 145, "streak": 4, "avatarSeed": "m_ilham_cpp" },
-        { "id": "sv_8", "name": "Citra Lestari", "username": "citralestari", "xp": 115, "streak": 3, "avatarSeed": "f_citra_web" }
-      ]
+      "rewardPoints": 75
     },
     "gold": {
       "promotionTop": 5,
       "demotionBottom": 3,
-      "rewardPoints": 100,
-      "rivals": [
-        { "id": "gd_1", "name": "Kevin Wijaya", "username": "kevinwijaya", "xp": 640, "streak": 21, "avatarSeed": "m_kevin_go" },
-        { "id": "gd_2", "name": "Melati Kusuma", "username": "melatikusuma", "xp": 565, "streak": 18, "avatarSeed": "f_melati_py" },
-        { "id": "gd_3", "name": "Rizky Aditya", "username": "rizkyaditya", "xp": 495, "streak": 15, "avatarSeed": "m_rizky_ts" },
-        { "id": "gd_4", "name": "Hana Safira", "username": "hanasafira", "xp": 430, "streak": 12, "avatarSeed": "f_hana_js" },
-        { "id": "gd_5", "name": "Yoga Prasetyo", "username": "yogaprasetyo", "xp": 370, "streak": 10, "avatarSeed": "m_yoga_cpp" },
-        { "id": "gd_6", "name": "Dewi Anggraini", "username": "dewianggraini", "xp": 315, "streak": 8, "avatarSeed": "f_dewi_sql" },
-        { "id": "gd_7", "name": "Bayu Kencana", "username": "bayukencana", "xp": 265, "streak": 6, "avatarSeed": "m_bayu_java" },
-        { "id": "gd_8", "name": "Vina Oktaviani", "username": "vinaokta", "xp": 220, "streak": 5, "avatarSeed": "f_vina_web" }
-      ]
+      "rewardPoints": 100
     },
     "sapphire": {
       "promotionTop": 5,
       "demotionBottom": 3,
-      "rewardPoints": 130,
-      "rivals": [
-        { "id": "sp_1", "name": "Ardian Saputra", "username": "ardiansaputra", "xp": 910, "streak": 29, "avatarSeed": "m_ardian_go" },
-        { "id": "sp_2", "name": "Zahra Nabila", "username": "zahranabila", "xp": 825, "streak": 24, "avatarSeed": "f_zahra_py" },
-        { "id": "sp_3", "name": "Farhan Hakim", "username": "farhanhakim", "xp": 740, "streak": 20, "avatarSeed": "m_farhan_ts" },
-        { "id": "sp_4", "name": "Keisha Amanda", "username": "keishaamanda", "xp": 660, "streak": 17, "avatarSeed": "f_keisha_js" },
-        { "id": "sp_5", "name": "Naufal Dzaky", "username": "naufaldzaky", "xp": 580, "streak": 14, "avatarSeed": "m_naufal_cpp" },
-        { "id": "sp_6", "name": "Shinta Maharani", "username": "shintamaharani", "xp": 505, "streak": 11, "avatarSeed": "f_shinta_java" },
-        { "id": "sp_7", "name": "Daffa Kurniawan", "username": "daffakurniawan", "xp": 430, "streak": 9, "avatarSeed": "m_daffa_sql" },
-        { "id": "sp_8", "name": "Nisa Fadilah", "username": "nisafadilah", "xp": 365, "streak": 7, "avatarSeed": "f_nisa_web" }
-      ]
+      "rewardPoints": 130
     },
     "diamond": {
       "promotionTop": 0,
       "demotionBottom": 3,
-      "rewardPoints": 180,
-      "rivals": [
-        { "id": "dm_1", "name": "Reza Mahesa", "username": "rezamahesa", "xp": 1260, "streak": 42, "avatarSeed": "m_reza_go" },
-        { "id": "dm_2", "name": "Aurelia Tan", "username": "aureliatan", "xp": 1140, "streak": 37, "avatarSeed": "f_aurelia_ts" },
-        { "id": "dm_3", "name": "Hendra Gunawan", "username": "hendragunawan", "xp": 1030, "streak": 33, "avatarSeed": "m_hendra_py" },
-        { "id": "dm_4", "name": "Mikaela Sari", "username": "mikaelasari", "xp": 920, "streak": 28, "avatarSeed": "f_mikaela_cpp" },
-        { "id": "dm_5", "name": "Satria Wibowo", "username": "satriawibowo", "xp": 815, "streak": 24, "avatarSeed": "m_satria_java" },
-        { "id": "dm_6", "name": "Rania Putri", "username": "raniaputri", "xp": 720, "streak": 19, "avatarSeed": "f_rania_js" },
-        { "id": "dm_7", "name": "Fikri Hidayat", "username": "fikrihidayat", "xp": 635, "streak": 16, "avatarSeed": "m_fikri_sql" },
-        { "id": "dm_8", "name": "Tania Kusumo", "username": "taniakusumo", "xp": 560, "streak": 13, "avatarSeed": "f_tania_web" }
-      ]
+      "rewardPoints": 180
     }
   }
 }

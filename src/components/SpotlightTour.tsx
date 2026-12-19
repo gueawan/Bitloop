@@ -227,15 +227,26 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
     };
   }, [isOpen, currentStep, stepIndex, measureAndPosition]);
 
-  // Re-measure on resize/scroll
+  // Re-measure on resize/scroll (passive + rAF-coalesced so scroll never janks)
   useLayoutEffect(() => {
     if (!isOpen) return;
     measureAndPosition();
-    window.addEventListener('resize', measureAndPosition);
-    window.addEventListener('scroll', measureAndPosition, true);
+    let rafPending: number | null = null;
+    const scheduleMeasure = () => {
+      if (rafPending !== null) return;
+      rafPending = window.requestAnimationFrame(() => {
+        rafPending = null;
+        measureAndPosition();
+      });
+    };
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
+    window.addEventListener('scroll', scheduleMeasure, { capture: true, passive: true });
     return () => {
-      window.removeEventListener('resize', measureAndPosition);
-      window.removeEventListener('scroll', measureAndPosition, true);
+      window.removeEventListener('resize', scheduleMeasure);
+      window.removeEventListener('scroll', scheduleMeasure, true);
+      if (rafPending !== null) {
+        window.cancelAnimationFrame(rafPending);
+      }
     };
   }, [isOpen, stepIndex, measureAndPosition]);
 

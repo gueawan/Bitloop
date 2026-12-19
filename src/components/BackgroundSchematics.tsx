@@ -127,55 +127,22 @@ export const BackgroundSchematics: React.FC<BackgroundSchematicsProps> = React.m
         <div
           data-testid="mobile-studio-schematics"
           className="absolute inset-0 md:hidden"
+          style={{ contain: 'strict' }}
         >
-          {/* Continuous technical dot & '+' crosshair grid masked softly for WCAG AA contrast */}
-          <svg
-            className="absolute inset-0 h-full w-full"
-            style={{ opacity: 'var(--app-mobile-grid-opacity, 0.14)' }}
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <defs>
-              <pattern
-                id="bitloop-mobile-tech-grid"
-                width="48"
-                height="48"
-                patternUnits="userSpaceOnUse"
-              >
-                <circle cx="12" cy="12" r="1.15" fill="currentColor" opacity="0.6" />
-                <circle cx="36" cy="36" r="1.15" fill="currentColor" opacity="0.45" />
-                <path
-                  d="M36 9V15M33 12H39"
-                  stroke="currentColor"
-                  strokeWidth="1.2"
-                  strokeLinecap="round"
-                  opacity="0.72"
-                />
-                <path
-                  d="M12 33V39M9 36H15"
-                  stroke="currentColor"
-                  strokeWidth="1.1"
-                  strokeLinecap="round"
-                  opacity="0.45"
-                />
-              </pattern>
-              <linearGradient id="bitloop-mobile-fade" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="white" stopOpacity="0.95" />
-                <stop offset="28%" stopColor="white" stopOpacity="0.65" />
-                <stop offset="56%" stopColor="white" stopOpacity="0.48" />
-                <stop offset="85%" stopColor="white" stopOpacity="0.82" />
-                <stop offset="100%" stopColor="white" stopOpacity="0.95" />
-              </linearGradient>
-              <mask id="bitloop-mobile-grid-mask">
-                <rect width="100%" height="100%" fill="url(#bitloop-mobile-fade)" />
-              </mask>
-            </defs>
-            <rect
-              width="100%"
-              height="100%"
-              fill="url(#bitloop-mobile-tech-grid)"
-              mask="url(#bitloop-mobile-grid-mask)"
-            />
-          </svg>
+          {/* GPU-lightweight CSS dot grid (replaces heavy offscreen Skia SVG <mask> buffer) */}
+          <div
+            className="absolute inset-0"
+            style={{
+              opacity: 'var(--app-mobile-grid-opacity, 0.14)',
+              backgroundImage:
+                'radial-gradient(circle at 12px 12px, currentColor 1.15px, transparent 1.35px), radial-gradient(circle at 36px 36px, currentColor 1.1px, transparent 1.3px)',
+              backgroundSize: '48px 48px',
+              maskImage:
+                'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.55) 45%, rgba(0,0,0,0.85) 100%)',
+              WebkitMaskImage:
+                'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.55) 45%, rgba(0,0,0,0.85) 100%)',
+            }}
+          />
 
           {/* Mobile easter-egg pills are rendered inline in WelcomeScreen open canvas slots so they stay cleanly visible */}
 

@@ -33,6 +33,8 @@ jobs:
         run: npm ci
 
       - name: Typecheck & build web bundle
+        env:
+          VITE_PLN_TOKEN_SECRET: ${{ secrets.VITE_PLN_TOKEN_SECRET }}
         run: |
           npm run lint
           npm run build

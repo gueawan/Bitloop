@@ -249,6 +249,16 @@ export interface RemoteLeagueTierReward {
   top1: number;
 }
 
+export interface RealLeaguePlayer {
+  playerId: string;
+  name: string;
+  username: string;
+  avatarId: string;
+  xp: number;
+  updatedAt: number;
+  streak?: number;
+}
+
 export interface RemoteLeagueTierConfig {
   promotionTop: number;
   demotionBottom: number;
@@ -324,6 +334,10 @@ export interface UserProgress {
   claimedAchievementIds?: string[];
   missionStats?: MissionStats;
   recentCourseIds?: string[];
+  /** Stable anonymous device playerId persisted in backups to keep Device ID & League identity across phones */
+  devicePlayerId?: string;
+  /** Claimed redeem codes persisted in backups to maintain replay protection across restores */
+  claimedRedeemCodes?: string[];
   contentVersion: number;
   bestCombo?: number;
   profile: UserProfile;

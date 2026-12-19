@@ -15,8 +15,11 @@ import {
   syncAboutConfigFromGitHub,
 } from './aboutService';
 import {
+  fetchRealLeaderboard,
   LeagueSyncResult,
   loadCachedLeaguesDataset,
+  loadCachedRealLeaderboard,
+  RealLeaderboardFetchResult,
   syncLeaguesFromGitHub,
 } from './leagueService';
 import {
@@ -361,6 +364,7 @@ export interface SyncAllRemoteOptions {
   locale?: AppLocale;
   currentVersion?: string;
   currentContentVersion?: number;
+  leagueTierId?: UserProgress['league']['tier'];
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
   storage?: Storage;
@@ -372,6 +376,7 @@ export interface SyncAllRemoteResult {
   aboutFetched: boolean;
   releasesResult: ReleaseFetchResult;
   leaguesResult: LeagueSyncResult;
+  realLeaderboardResult: RealLeaderboardFetchResult;
   redeemPayload: RemoteRedeemPayload;
   redeemFetched: boolean;
   updateResult: UpdateCheckResult;
@@ -379,10 +384,11 @@ export interface SyncAllRemoteResult {
 }
 
 /**
- * Triggers a parallel, CORS-safe refresh of all GitHub-hosted Bitloop resources:
+ * Triggers a parallel, CORS-safe refresh of all remote Bitloop resources:
  * - `about.json` (creator info & social links)
  * - `CHANGELOG.md` (release notes)
- * - `league.json` (season, tiers, rivals & rewards)
+ * - `league.json` (season, tiers & rewards metadata)
+ * - Firebase RTDB Top 15 real multiplayer leaderboard (plus flushing pending score pushes)
  * - `redeem.json` (active player event codes)
  * - App/content update status check
  *
@@ -396,6 +402,7 @@ export async function syncAllRemoteContent(
     locale = 'id',
     currentVersion = APP_SEMVER,
     currentContentVersion = 1,
+    leagueTierId = 'bronze',
     timeoutMs = MANUAL_UPDATE_TIMEOUT_MS,
     fetchImpl,
     storage,
@@ -403,6 +410,13 @@ export async function syncAllRemoteContent(
 
   const fallbackAbout = loadCachedAboutConfig(storage);
   const fallbackLeagues = loadCachedLeaguesDataset(storage);
+  const fallbackRealPlayers = loadCachedRealLeaderboard(leagueTierId, undefined, storage);
+  const fallbackRealLeaderboard: RealLeaderboardFetchResult = {
+    players: fallbackRealPlayers,
+    fetchedFromRemote: false,
+    weekId: fallbackLeagues.weekId,
+    tierId: leagueTierId,
+  };
   const fallbackReleases: ReleaseFetchResult = {
     releases: getBundledReleaseNotes(locale),
     latestVersion: `v${currentVersion.replace(/^v/i, '')}`,
@@ -417,40 +431,53 @@ export async function syncAllRemoteContent(
     errorMessage: 'Network request failed',
   };
 
-  const [aboutSettled, releasesSettled, leaguesSettled, redeemSettled, updateSettled] =
-    await Promise.allSettled([
-      syncAboutConfigFromGitHub({
-        force: true,
-        timeoutMs,
-        fetchImpl,
-        storage,
-      }),
-      fetchPublicReleaseNotes({
-        locale,
-        timeoutMs,
-        bustCache,
-        fetchImpl,
-      }),
-      syncLeaguesFromGitHub({
-        force: true,
-        timeoutMs,
-        fetchImpl,
-        storage,
-      }),
-      fetchRemoteRedeemCodesWithMeta({
-        force: true,
-        timeoutMs,
-        fetchImpl,
-      }),
-      checkPublicGitHubUpdates({
-        manifestUrl: GITHUB_CONFIG.aboutUrl,
-        currentAppVersion: currentVersion,
-        currentContentVersion,
-        timeoutMs,
-        bustCache,
-        fetchImpl,
-      }),
-    ]);
+  const [
+    aboutSettled,
+    releasesSettled,
+    leaguesSettled,
+    realBoardSettled,
+    redeemSettled,
+    updateSettled,
+  ] = await Promise.allSettled([
+    syncAboutConfigFromGitHub({
+      force: true,
+      timeoutMs,
+      fetchImpl,
+      storage,
+    }),
+    fetchPublicReleaseNotes({
+      locale,
+      timeoutMs,
+      bustCache,
+      fetchImpl,
+    }),
+    syncLeaguesFromGitHub({
+      force: true,
+      timeoutMs,
+      fetchImpl,
+      storage,
+    }),
+    fetchRealLeaderboard({
+      tierId: leagueTierId,
+      force: true,
+      timeoutMs,
+      fetchImpl,
+      storage,
+    }),
+    fetchRemoteRedeemCodesWithMeta({
+      force: true,
+      timeoutMs,
+      fetchImpl,
+    }),
+    checkPublicGitHubUpdates({
+      manifestUrl: GITHUB_CONFIG.aboutUrl,
+      currentAppVersion: currentVersion,
+      currentContentVersion,
+      timeoutMs,
+      bustCache,
+      fetchImpl,
+    }),
+  ]);
 
   const aboutConfig =
     aboutSettled.status === 'fulfilled' ? aboutSettled.value.config : fallbackAbout;
@@ -464,6 +491,9 @@ export async function syncAllRemoteContent(
     leaguesSettled.status === 'fulfilled'
       ? leaguesSettled.value
       : { dataset: fallbackLeagues, fetchedFromRemote: false };
+
+  const realLeaderboardResult: RealLeaderboardFetchResult =
+    realBoardSettled.status === 'fulfilled' ? realBoardSettled.value : fallbackRealLeaderboard;
 
   const redeemPayload =
     redeemSettled.status === 'fulfilled' ? redeemSettled.value.payload : { codes: [] };
@@ -497,6 +527,7 @@ export async function syncAllRemoteContent(
     aboutFetched ||
     releasesResult.fetchedFromRemote ||
     leaguesResult.fetchedFromRemote ||
+    realLeaderboardResult.fetchedFromRemote ||
     redeemFetched ||
     updateResult.status !== 'offline_or_error';
 
@@ -506,6 +537,7 @@ export async function syncAllRemoteContent(
     aboutFetched,
     releasesResult,
     leaguesResult,
+    realLeaderboardResult,
     redeemPayload,
     redeemFetched,
     updateResult,

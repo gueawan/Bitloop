@@ -4,7 +4,12 @@ import {
   LAST_HEART_REGEN_STORAGE_KEY,
   validateProgressBackup,
 } from '../utils/lessonEngine';
-import { CLAIMED_REDEEM_CODES_KEY } from './redeemService';
+import {
+  CLAIMED_REDEEM_CODES_KEY,
+  loadClaimedRedeemCodes,
+  restoreClaimedRedeemCodes,
+} from './redeemService';
+import { getOrCreatePlayerId, PLAYER_ID_STORAGE_KEY } from './leagueService';
 import { getLocalDateKey } from '../utils/timeLocale';
 
 const PROGRESS_STORAGE_KEY = 'bitloop_user_progress_v1';
@@ -178,8 +183,65 @@ export function wipeAllAppData(): void {
   }
 }
 
+/**
+ * Builds the portable JSON backup payload including stable `devicePlayerId` (so Device Code &
+ * League identity carry over to a new phone) and `claimedRedeemCodes` (replay protection).
+ */
+export function buildProgressBackupPayload(
+  progress: UserProgress,
+  storage?: Storage
+): UserProgress {
+  const devicePlayerId = progress.devicePlayerId || getOrCreatePlayerId(storage);
+  const claimedRedeemCodes = Array.from(
+    new Set([
+      ...(progress.claimedRedeemCodes ?? []),
+      ...loadClaimedRedeemCodes(storage),
+    ])
+  ).slice(0, 500);
+
+  return {
+    ...progress,
+    devicePlayerId,
+    claimedRedeemCodes,
+  };
+}
+
+/**
+ * Restores `devicePlayerId` and `claimedRedeemCodes` from an imported backup into `localStorage`.
+ */
+export function restoreDeviceIdentityFromBackup(
+  progress: UserProgress,
+  storage?: Storage
+): { playerId: string; claimedCount: number } {
+  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  let activePlayerId = getOrCreatePlayerId(store ?? undefined);
+
+  if (
+    progress.devicePlayerId &&
+    /^[a-zA-Z0-9_-]{8,64}$/.test(progress.devicePlayerId.trim()) &&
+    store
+  ) {
+    activePlayerId = progress.devicePlayerId.trim();
+    try {
+      store.setItem(PLAYER_ID_STORAGE_KEY, activePlayerId);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  const mergedClaims =
+    progress.claimedRedeemCodes && progress.claimedRedeemCodes.length > 0
+      ? restoreClaimedRedeemCodes(progress.claimedRedeemCodes, store ?? undefined)
+      : loadClaimedRedeemCodes(store ?? undefined);
+
+  return {
+    playerId: activePlayerId,
+    claimedCount: mergedClaims.length,
+  };
+}
+
 export function triggerProgressJsonDownload(progress: UserProgress): void {
-  const payload = JSON.stringify(progress, null, 2);
+  const payload = JSON.stringify(buildProgressBackupPayload(progress), null, 2);
   const blob = new Blob([payload], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

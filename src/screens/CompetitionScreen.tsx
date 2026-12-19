@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Clock, Flame, RefreshCw, Trophy, X, Zap } from 'lucide-react';
-import { AvatarConfig, RemoteLeaguesDataset, UserProgress } from '../models/types';
+import { AvatarConfig, RealLeaguePlayer, RemoteLeaguesDataset, UserProgress } from '../models/types';
 import { getStrings, pickText } from '../l10n/strings';
 import {
-  buildWeeklyLeaderboard,
+  buildRealWeeklyLeaderboard,
   getTierThresholds,
   getWeekCountdown,
-  hasOfficialLeagueStandings,
   LEAGUE_ORDER,
   LeaderboardEntry,
 } from '../utils/leagueEngine';
@@ -19,6 +18,8 @@ import { triggerFolderPopFeedback, triggerTapFeedback } from '../services/audioH
 interface CompetitionScreenProps {
   progress: UserProgress;
   leaguesDataset: RemoteLeaguesDataset;
+  realPlayers: RealLeaguePlayer[];
+  myPlayerId: string;
   isSyncingLeagues?: boolean;
   onRefreshLeagues?: () => void;
   onDismissRolloverBanner?: () => void;
@@ -119,9 +120,11 @@ const CompetitorAvatar: React.FC<{
   return <UserAvatar config={avatar} shape="circle" size={size} label={label} />;
 };
 
-export const CompetitionScreen: React.FC<CompetitionScreenProps> = ({
+export const CompetitionScreen: React.FC<CompetitionScreenProps> = React.memo(({
   progress,
   leaguesDataset,
+  realPlayers,
+  myPlayerId,
   isSyncingLeagues = false,
   onRefreshLeagues,
   onDismissRolloverBanner,
@@ -156,19 +159,22 @@ export const CompetitionScreen: React.FC<CompetitionScreenProps> = ({
 
   const leaderboard = useMemo(
     () =>
-      buildWeeklyLeaderboard(
-        progress.league,
-        progress.profile,
-        leaguesDataset,
-        progress.streak
+      buildRealWeeklyLeaderboard(
+        realPlayers,
+        myPlayerId,
+        currentTier,
+        leaguesDataset
       ),
-    [progress.league, progress.profile, leaguesDataset, progress.streak]
+    [realPlayers, myPlayerId, currentTier, leaguesDataset]
   );
 
-  const hasOfficialStandings = useMemo(
-    () => hasOfficialLeagueStandings(leaguesDataset, currentTier) && leaderboard.length > 0,
-    [leaguesDataset, currentTier, leaderboard.length]
+  const hasOfficialStandings = leaderboard.length > 0;
+  const userInTop15 = useMemo(
+    () => leaderboard.some((entry) => entry.isCurrentUser),
+    [leaderboard]
   );
+  const showOutsideTop15Card =
+    hasOfficialStandings && !userInTop15 && progress.league.weeklyXp > 0;
 
   const formatStreakDays = (days: number): string =>
     typeof strings.leagueProfileStreakDays === 'function'
@@ -480,16 +486,17 @@ export const CompetitionScreen: React.FC<CompetitionScreenProps> = ({
         </div>
       </header>
 
-      {/* Weekly Leaderboard (Official GitHub Standings Only) */}
+      {/* Weekly Leaderboard (Real Firebase Top 15 Players Only — Zero Bots) */}
       <main className="animate-question-in mt-5 space-y-3" aria-label={currentTierName}>
         {hasOfficialStandings ? (
           <div className="space-y-2">
             {leaderboard.map((entry) => {
-              const showPromotionDividerAfter = canPromote && entry.rank === promotionTop && leaderboard.length > promotionTop;
+              const showPromotionDividerAfter =
+                canPromote && entry.rank === promotionTop && leaderboard.length > promotionTop;
               const demotionStartRank = leaderboard.length - demotionBottom + 1;
               const showDemotionDividerBefore =
                 canDemote &&
-                demotionStartRank > (canPromote ? promotionTop : 0) &&
+                leaderboard.length > (canPromote ? promotionTop : 0) + demotionBottom &&
                 entry.rank === demotionStartRank;
 
               return (
@@ -522,7 +529,7 @@ export const CompetitionScreen: React.FC<CompetitionScreenProps> = ({
                       triggerFolderPopFeedback(soundOn, hapticsOn);
                       setSelectedEntry(entry);
                     }}
-                    className="interactive-card flex w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] border px-3 py-2.5 text-left sm:px-4"
+                    className="perf-list-item interactive-card flex w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] border px-3 py-2.5 text-left sm:px-4"
                     style={{
                       backgroundColor: entry.isCurrentUser
                         ? 'var(--app-accent-soft)'
@@ -606,6 +613,115 @@ export const CompetitionScreen: React.FC<CompetitionScreenProps> = ({
                 </React.Fragment>
               );
             })}
+
+            {/* Dynamic Promotion Zone footer when fewer than promotionTop real players exist */}
+            {canPromote && leaderboard.length <= promotionTop && (
+              <div
+                data-testid="league-promotion-divider"
+                className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-[14px] border px-3.5 py-2 text-center text-xs font-bold"
+                style={{
+                  backgroundColor: 'var(--app-success-bg)',
+                  borderColor: 'var(--app-success-border)',
+                  color: 'var(--app-success)',
+                }}
+              >
+                <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{strings.leaguePromotionZone}</span>
+                <span className="font-medium opacity-85">
+                  ({strings.leaguePromotionHintN(promotionTop)})
+                </span>
+              </div>
+            )}
+
+            {/* Personal Rank Card below Top 15 when user has weekly XP > 0 but ranks outside Top 15 */}
+            {showOutsideTop15Card && (
+              <div className="pt-2">
+                <div
+                  className="mb-2.5 flex items-center justify-center gap-2 text-xs font-bold"
+                  style={{ color: 'var(--app-text-muted)' }}
+                  aria-hidden="true"
+                >
+                  <span>&bull; &bull; &bull;</span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="leaderboard-outside-top15-card"
+                  aria-label={getRowTapLabel(progress.profile.displayName.trim() || 'Coder')}
+                  onClick={() => {
+                    triggerFolderPopFeedback(soundOn, hapticsOn);
+                    setSelectedEntry({
+                      id: myPlayerId,
+                      rank: leaderboard.length + 1,
+                      name: progress.profile.displayName.trim() || 'Coder',
+                      username: progress.profile.username.trim() || 'coder',
+                      avatar: progress.profile.avatar,
+                      weeklyXp: progress.league.weeklyXp,
+                      streak: progress.streak,
+                      isCurrentUser: true,
+                      zone: 'safe',
+                    });
+                  }}
+                  className="interactive-card flex w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] border px-3 py-2.5 text-left sm:px-4"
+                  style={{
+                    backgroundColor: 'var(--app-accent-soft)',
+                    borderColor: 'var(--app-accent)',
+                  }}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                    <span
+                      className="flex w-8 shrink-0 items-center justify-center text-xs font-extrabold tabular-nums"
+                      style={{ color: 'var(--app-accent)' }}
+                    >
+                      15+
+                    </span>
+                    <UserAvatar
+                      config={progress.profile.avatar}
+                      shape="circle"
+                      size={40}
+                      label={`${progress.profile.displayName || 'Coder'} avatar`}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 sm:gap-2">
+                        <span
+                          className="truncate text-sm font-bold"
+                          style={{ color: 'var(--app-text)' }}
+                        >
+                          {progress.profile.displayName.trim() || 'Coder'}
+                        </span>
+                        <span
+                          className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase"
+                          style={{
+                            backgroundColor: 'var(--app-accent)',
+                            color: 'var(--app-on-accent)',
+                          }}
+                        >
+                          {strings.leagueYouBadge}
+                        </span>
+                      </div>
+                      <p
+                        className="truncate text-xs"
+                        style={{ color: 'var(--app-text-muted)' }}
+                      >
+                        @{progress.profile.username.trim() || 'coder'}
+                      </p>
+                    </div>
+                  </div>
+                  <div
+                    className="flex shrink-0 items-center gap-1 text-sm font-extrabold tabular-nums whitespace-nowrap"
+                    style={{ color: 'var(--app-accent)' }}
+                  >
+                    <Zap
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: 'var(--app-accent)' }}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {formatXp(progress.league.weeklyXp)} {strings.leagueWeeklyXpUnit}
+                    </span>
+                  </div>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="space-y-3">
@@ -890,6 +1006,8 @@ export const CompetitionScreen: React.FC<CompetitionScreenProps> = ({
       </BottomSheet>
     </div>
   );
-};
+});
+
+CompetitionScreen.displayName = 'CompetitionScreen';
 
 export default CompetitionScreen;

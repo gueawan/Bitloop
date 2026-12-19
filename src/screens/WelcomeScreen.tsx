@@ -120,7 +120,7 @@ const TimeGreetingText: React.FC<{
 
 TimeGreetingText.displayName = 'TimeGreetingText';
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({
   catalog,
   progress,
   displayVersion,
@@ -1136,4 +1136,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
       )}
     </div>
   );
-};
+});
+
+WelcomeScreen.displayName = 'WelcomeScreen';

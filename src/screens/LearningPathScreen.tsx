@@ -1047,7 +1047,7 @@ function findActiveSectionIndex(course: Course, completedLessonIds: string[]): n
   return Math.max(0, Math.ceil(course.units.length / UNITS_PER_SECTION) - 1);
 }
 
-export const LearningPathScreen: React.FC<LearningPathScreenProps> = ({
+export const LearningPathScreen: React.FC<LearningPathScreenProps> = React.memo(({
   course,
   progress,
   justAdvancedLessonId = null,
@@ -1539,7 +1539,7 @@ export const LearningPathScreen: React.FC<LearningPathScreenProps> = ({
           }
 
           return (
-            <section key={unit.id} aria-labelledby={`unit-${unit.id}`}>
+            <section key={unit.id} aria-labelledby={`unit-${unit.id}`} className="perf-unit-section">
               {/* Solid Accent Unit Banner */}
               <UnitBanner
                 unit={unit}
@@ -1895,4 +1895,6 @@ export const LearningPathScreen: React.FC<LearningPathScreenProps> = ({
         )}
     </div>
   );
-};
+});
+
+LearningPathScreen.displayName = 'LearningPathScreen';

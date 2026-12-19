@@ -32,7 +32,7 @@ export const FolderIcon3D = React.memo(
         const nextBounce: FolderBounceState = ejected ? 'open' : 'close';
         setBounce(nextBounce);
 
-        const durationMs = nextBounce === 'open' ? 270 : 250;
+        const durationMs = nextBounce === 'open' ? 480 : 380;
         const timer = window.setTimeout(() => {
           setBounce((cur) => (cur === nextBounce ? 'none' : cur));
         }, durationMs);

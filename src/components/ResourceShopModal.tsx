@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Clock,
   Coins,
+  Copy,
   Heart,
   KeyRound,
   Lightbulb,
@@ -22,7 +24,7 @@ import {
   HEART_POINT_COST,
   RedeemRewardBundle,
 } from '../utils/lessonEngine';
-import { redeemCode } from '../services/redeemService';
+import { getMyDeviceCode, redeemCode } from '../services/redeemService';
 import {
   hapticError,
   hapticPopMedium,
@@ -121,6 +123,8 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = ({
 }) => {
   const [codeInput, setCodeInput] = useState('');
   const [isRedeeming, setIsRedeeming] = useState(false);
+  const [deviceCode, setDeviceCode] = useState<string>(() => getMyDeviceCode());
+  const [copiedDeviceId, setCopiedDeviceId] = useState(false);
   const [feedback, setFeedback] = useState<{
     kind: 'success' | 'error';
     message: string;
@@ -135,14 +139,38 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = ({
     if (!isOpen) {
       setFeedback(null);
       setCodeInput('');
+      setCopiedDeviceId(false);
       return;
     }
+    setDeviceCode(getMyDeviceCode());
     if (mode === 'hearts_depleted' || mode === 'clues_depleted') {
       hapticError(hapticsOn);
     } else {
       hapticPopMedium(hapticsOn);
     }
   }, [isOpen, mode, hapticsOn]);
+
+  const handleCopyDeviceId = async () => {
+    triggerTapFeedback(soundOn, hapticsOn);
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(deviceCode);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = deviceCode;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedDeviceId(true);
+      window.setTimeout(() => setCopiedDeviceId(false), 1800);
+    } catch {
+      // Ignore clipboard permission denials gracefully
+    }
+  };
 
   const isDepletedMode = mode === 'hearts_depleted' || mode === 'clues_depleted';
 
@@ -204,7 +232,7 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = ({
 
     setIsRedeeming(true);
     try {
-      const outcome = await redeemCode(codeInput);
+      const outcome = await redeemCode(codeInput, { deviceCode });
       if (outcome.status === 'success' && outcome.reward) {
         onApplyRedeemReward(outcome.reward);
         triggerRewardRedeemFeedback(soundOn, hapticsOn);
@@ -221,11 +249,17 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = ({
         if (outcome.reward.points && outcome.reward.points > 0) {
           rewardParts.push(`+${outcome.reward.points} ${strings.points}`);
         }
+        if (outcome.reward.xp && outcome.reward.xp > 0) {
+          rewardParts.push(`+${outcome.reward.xp} XP`);
+        }
         const summaryText =
           rewardParts.length > 0
             ? strings.redeemSuccessSummary(rewardParts.join(', '), outcome.label)
             : strings.redeemSuccessPoints(0);
         setFeedback({ kind: 'success', message: summaryText });
+      } else if (outcome.status === 'wrong_device') {
+        triggerIncorrectFeedback(soundOn, hapticsOn);
+        setFeedback({ kind: 'error', message: strings.redeemWrongDevice });
       } else if (outcome.status === 'already_claimed') {
         triggerIncorrectFeedback(soundOn, hapticsOn);
         setFeedback({ kind: 'error', message: strings.redeemAlreadyUsed });
@@ -594,6 +628,52 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = ({
             >
               {strings.askAwanHint}
             </p>
+
+            {/* 6-char Crockford Base32 Device ID row with 1-tap Copy */}
+            <div
+              data-testid="redeem-device-id-row"
+              className="mt-3 flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2"
+              style={{
+                backgroundColor: 'var(--app-surface)',
+                borderColor: 'var(--app-border)',
+              }}
+            >
+              <div className="min-w-0">
+                <p
+                  className="text-[10px] font-bold tracking-wider uppercase"
+                  style={{ color: 'var(--app-text-muted)' }}
+                >
+                  {strings.redeemDeviceIdLabel}
+                </p>
+                <p
+                  data-testid="redeem-device-id-value"
+                  className="font-code text-sm font-extrabold tracking-widest tabular-nums"
+                  style={{ color: 'var(--app-accent)' }}
+                >
+                  {deviceCode}
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="redeem-copy-device-id-btn"
+                onClick={() => void handleCopyDeviceId()}
+                className="interactive-card inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 text-xs font-bold"
+                style={{
+                  backgroundColor: copiedDeviceId ? 'var(--app-success-bg)' : 'var(--app-bg)',
+                  borderColor: copiedDeviceId ? 'var(--app-success-border)' : 'var(--app-border)',
+                  color: copiedDeviceId ? 'var(--app-success)' : 'var(--app-text)',
+                }}
+              >
+                {copiedDeviceId ? (
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {copiedDeviceId ? strings.redeemCopiedDeviceId : strings.redeemCopyDeviceId}
+                </span>
+              </button>
+            </div>
 
             <form
               onSubmit={(e) => void handleRedeemSubmit(e)}

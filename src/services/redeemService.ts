@@ -3,6 +3,14 @@ import { CREATOR_REDEEM_REWARD, CREATOR_TOKEN_HASHES } from '../config/tokens';
 import { safeFetch } from '../utils/safeFetch';
 import { RedeemRewardBundle } from '../utils/lessonEngine';
 import {
+  deriveDeviceCode,
+  isPlnTokenInput,
+  PlnTokenTier,
+  PlnVerifyResult,
+  verifyPlnToken,
+} from '../utils/plnToken';
+import { getOrCreatePlayerId } from './leagueService';
+import {
   loadUsedTokenHashes,
   markTokenHashUsed,
   sha256Hex,
@@ -29,11 +37,13 @@ export type RedeemServiceStatus =
   | 'success'
   | 'already_claimed'
   | 'expired'
+  | 'wrong_device'
   | 'invalid';
 
 export interface RedeemServiceResult {
   status: RedeemServiceStatus;
-  source?: 'creator' | 'github' | 'legacy';
+  source?: 'offline_pln' | 'creator' | 'github' | 'legacy';
+  tier?: PlnTokenTier;
   code?: string;
   label?: string;
   reward?: RedeemRewardBundle;
@@ -41,11 +51,13 @@ export interface RedeemServiceResult {
 
 export interface RedeemOptions {
   nowMs?: number;
+  deviceCode?: string;
   creatorHashes?: readonly string[];
   remotePayload?: RemoteRedeemPayload | null;
   claimedCodes?: readonly string[];
   persistClaim?: (normalizedCode: string) => void;
   fetchImpl?: typeof fetch;
+  storage?: Storage;
 }
 
 let cachedRemotePayload: { payload: RemoteRedeemPayload; fetchedAt: number } | null = null;
@@ -58,10 +70,16 @@ export function normalizeRedeemInput(raw: string): string {
   return raw.trim().toUpperCase();
 }
 
-export function loadClaimedRedeemCodes(): string[] {
-  if (typeof window === 'undefined') return [];
+export function getMyDeviceCode(storage?: Storage): string {
+  const playerId = getOrCreatePlayerId(storage);
+  return deriveDeviceCode(playerId);
+}
+
+export function loadClaimedRedeemCodes(storage?: Storage): string[] {
+  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!store) return [];
   try {
-    const raw = window.localStorage.getItem(CLAIMED_REDEEM_CODES_KEY);
+    const raw = store.getItem(CLAIMED_REDEEM_CODES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -73,19 +91,71 @@ export function loadClaimedRedeemCodes(): string[] {
   }
 }
 
-export function markRedeemCodeClaimed(normalizedCode: string): string[] {
+export function markRedeemCodeClaimed(normalizedCode: string, storage?: Storage): string[] {
   const clean = normalizeRedeemInput(normalizedCode);
-  const existing = loadClaimedRedeemCodes();
+  const existing = loadClaimedRedeemCodes(storage);
   if (existing.includes(clean)) return existing;
   const next = [...existing, clean];
-  if (typeof window !== 'undefined') {
+  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (store) {
     try {
-      window.localStorage.setItem(CLAIMED_REDEEM_CODES_KEY, JSON.stringify(next));
+      store.setItem(CLAIMED_REDEEM_CODES_KEY, JSON.stringify(next));
     } catch {
       // Ignore storage quota errors gracefully
     }
   }
   return next;
+}
+
+export function restoreClaimedRedeemCodes(
+  incomingCodes: readonly string[],
+  storage?: Storage
+): string[] {
+  const merged = Array.from(
+    new Set([
+      ...loadClaimedRedeemCodes(storage),
+      ...incomingCodes
+        .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+        .map((c) => normalizeRedeemInput(c)),
+    ])
+  ).slice(0, 500);
+  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (store) {
+    try {
+      store.setItem(CLAIMED_REDEEM_CODES_KEY, JSON.stringify(merged));
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+  }
+  return merged;
+}
+
+function mapPlnRewardToBundle(verified: PlnVerifyResult): RedeemRewardBundle | null {
+  if (verified.status !== 'valid' || !verified.rewardType) return null;
+  const val = Math.max(0, Math.floor(verified.rewardValue ?? 0));
+
+  switch (verified.rewardType) {
+    case 'points':
+      return val > 0 ? { points: val } : null;
+    case 'clues':
+      return val > 0 ? { clues: val } : null;
+    case 'hearts':
+      return val > 0 ? { hearts: val } : null;
+    case 'xp':
+      return val > 0 ? { xp: val } : null;
+    case 'hearts_full':
+      return { refillHeartsToMax: true, hearts: 5 };
+    case 'creator_refill':
+      return { refillHeartsToMax: true, hearts: 5, clues: Math.max(1, val || 10) };
+    case 'creator_bundle': {
+      const clues = Math.max(1, val || 15);
+      return { refillHeartsToMax: true, hearts: 5, clues, points: clues * 10 };
+    }
+    case 'creator_unlock_all':
+      return { refillHeartsToMax: true, hearts: 5, clues: 50, points: Math.max(100, val) };
+    default:
+      return null;
+  }
 }
 
 export function sanitizeRemoteRedeemPayload(raw: unknown): RemoteRedeemPayload {
@@ -216,6 +286,50 @@ export async function redeemCode(
     }
   } catch {
     // Web Crypto unavailable; continue to remote check safely
+  }
+
+  // 1.5 Offline PLN-Style 2-Tier Cryptographic Token (`BLP-XXXX-XXXX-XXXX-XXXX`)
+  if (isPlnTokenInput(rawInput)) {
+    const currentDeviceCode = options?.deviceCode ?? getMyDeviceCode(options?.storage);
+    const plnResult = verifyPlnToken(rawInput, currentDeviceCode);
+
+    if (plnResult.status === 'wrong_device') {
+      return { status: 'wrong_device', source: 'offline_pln' };
+    }
+    if (plnResult.status !== 'valid' || !plnResult.canonical) {
+      return { status: 'invalid', source: 'offline_pln' };
+    }
+
+    const reward = mapPlnRewardToBundle(plnResult);
+    if (!reward) {
+      return { status: 'invalid', source: 'offline_pln' };
+    }
+
+    const claimed = options?.claimedCodes ?? loadClaimedRedeemCodes(options?.storage);
+    if (claimed.includes(plnResult.canonical)) {
+      return {
+        status: 'already_claimed',
+        source: 'offline_pln',
+        tier: plnResult.tier,
+        code: plnResult.canonical,
+        label: plnResult.meta?.labelId,
+      };
+    }
+
+    if (options?.persistClaim) {
+      options.persistClaim(plnResult.canonical);
+    } else {
+      markRedeemCodeClaimed(plnResult.canonical, options?.storage);
+    }
+
+    return {
+      status: 'success',
+      source: 'offline_pln',
+      tier: plnResult.tier,
+      code: plnResult.canonical,
+      label: plnResult.meta?.labelId,
+      reward,
+    };
   }
 
   // 2. Player Event Tokens from GitHub `redeem.json`
