@@ -1,8 +1,20 @@
-[English](README.md) | [Bahasa Indonesia](README.id.md)
+<div align="center">
+  <img src="docs/logo.svg" alt="Bitloop Logo" width="112" height="112" />
+  <h1>Bitloop</h1>
+  <p>Interactive coding practice app for Android and Web.</p>
+  <p>
+    <img src="https://img.shields.io/badge/version-1.4.0-FF8FA3?style=flat&labelColor=181214" alt="Version 1.4.0" />
+    <img src="https://img.shields.io/badge/platform-Android%20%26%20Web-3B82F6?style=flat&labelColor=181214" alt="Platform Android and Web" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-109E62?style=flat&labelColor=181214" alt="License CC BY-NC-SA 4.0" /></a>
+    <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-6E56CF?style=flat&labelColor=181214" alt="Node >=20.0.0" />
+    <a href="https://github.com/gueawan/Bitloop/actions/workflows/build-apk.yml"><img src="https://github.com/gueawan/Bitloop/actions/workflows/build-apk.yml/badge.svg" alt="Build APK" /></a>
+  </p>
+  <p>
+    <a href="README.md"><strong>English</strong></a> • <a href="README.id.md">Bahasa Indonesia</a>
+  </p>
+</div>
 
-# Bitloop v1.4.0
-
-Bitloop is an interactive coding practice app for Android and Web. It organizes bite-sized coding drills into structured learning paths with an in-lesson code editor, syntax cheat sheets, and a mascot companion named Bitty. Everything runs locally on the user's device using `localStorage`, with no backend server, no user accounts, and no API keys.
+Bitloop organizes bite-sized coding drills into structured learning paths with an in-lesson code editor, syntax cheat sheets, and a mascot companion named Bitty. Everything runs locally on the user's device using `localStorage`, with no backend server, no user accounts, and no API keys.
 
 ## Key Features & Engineering Highlights
 
@@ -51,6 +63,8 @@ Bitloop is an interactive coding practice app for Android and Web. It organizes 
 │   └── app/src/main/
 │       ├── AndroidManifest.xml        # INTERNET & POST_NOTIFICATIONS permissions
 │       └── res/                       # Custom Bitloop {>_} adaptive & mipmap icons
+├── docs/
+│   └── logo.svg                       # Repository studio logo asset
 ├── public/
 │   ├── audio/bitty/README.md          # Optional .mp3 voice pack & SFX override guide
 │   └── redeem.json                    # Sample player event redeem code template
@@ -105,6 +119,7 @@ Bitloop is an interactive coding practice app for Android and Web. It organizes 
 │   └── index.css                      # CSS variables, GPU keyframes, safe-area rules
 ├── capacitor.config.json              # Capacitor Android config (dev.gueawan.bitloop)
 ├── index.html                         # viewport-fit=cover & display=swap Google Fonts
+├── LICENSE                            # CC BY-NC-SA 4.0 license & copyright notice
 ├── package.json
 └── vite.config.ts                     # base: './' for Android WebView asset loading
 ```
@@ -193,3 +208,16 @@ The startup pipeline (`src/services/startupService.ts`) fetches `about.json` wit
   }
 }
 ```
+
+## License & Usage Rules
+
+Bitloop is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](LICENSE) license. Copyright (c) 2026 Fathir Adila Satriawan ([@gueawan](https://github.com/gueawan)). This covers the source code, curriculum content, and visual/audio assets in this repository.
+
+| Allowed | Prohibited |
+| --- | --- |
+| Use the app freely for personal learning, school, or campus study. | **Commercial use:** Selling the app, paid distribution, adding ads, paywalls, or subscriptions, bundling into paid courses or bootcamps, or using it for business or monetized services without written permission from the author. |
+| Read, inspect, and learn from the entire source code. | **Closed-source distribution:** Modifying Bitloop and releasing an APK or web build while hiding or withholding the modified source code. |
+| Fork, modify, add features, or adapt the codebase for non-commercial projects. | **Removing attribution or rebranding as your own:** Removing the original author's name or license file, or claiming Bitloop as your own original creation. |
+| Redistribute or deploy modified versions publicly, as long as the full modified source code stays open under the same `CC BY-NC-SA 4.0` license and clearly credits the original creator (`Fathir Adila Satriawan / @gueawan`) with a link to [the original repository](https://github.com/gueawan/Bitloop). | **Changing the license:** Relicensing forks or derivative works under a more permissive license (such as MIT) or a proprietary license. |
+
+For commercial licensing or collaboration inquiries, contact the author directly on GitHub at [@gueawan](https://github.com/gueawan).

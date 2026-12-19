@@ -1,8 +1,20 @@
-[English](README.md) | [Bahasa Indonesia](README.id.md)
+<div align="center">
+  <img src="docs/logo.svg" alt="Bitloop Logo" width="112" height="112" />
+  <h1>Bitloop</h1>
+  <p>Aplikasi latihan koding interaktif untuk Android dan Web.</p>
+  <p>
+    <img src="https://img.shields.io/badge/version-1.4.0-FF8FA3?style=flat&labelColor=181214" alt="Versi 1.4.0" />
+    <img src="https://img.shields.io/badge/platform-Android%20%26%20Web-3B82F6?style=flat&labelColor=181214" alt="Platform Android dan Web" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-109E62?style=flat&labelColor=181214" alt="Lisensi CC BY-NC-SA 4.0" /></a>
+    <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-6E56CF?style=flat&labelColor=181214" alt="Node >=20.0.0" />
+    <a href="https://github.com/gueawan/Bitloop/actions/workflows/build-apk.yml"><img src="https://github.com/gueawan/Bitloop/actions/workflows/build-apk.yml/badge.svg" alt="Build APK" /></a>
+  </p>
+  <p>
+    <a href="README.md">English</a> • <a href="README.id.md"><strong>Bahasa Indonesia</strong></a>
+  </p>
+</div>
 
-# Bitloop v1.4.0
-
-Bitloop adalah aplikasi latihan koding interaktif untuk Android dan Web. Materi latihan disusun ke dalam jalur belajar (*learning path*) terstruktur, lengkap dengan kotak latihan ketik kode di dalam pelajaran, ringkasan sintaks, dan maskot pendamping bernama Bitty. Seluruh progres berjalan lokal di perangkat lewat `localStorage`, tanpa server backend, tanpa akun, dan tanpa API key.
+Materi latihan di Bitloop disusun ke dalam jalur belajar (*learning path*) terstruktur, lengkap dengan kotak latihan ketik kode di dalam pelajaran, ringkasan sintaks, dan maskot pendamping bernama Bitty. Seluruh progres berjalan lokal di perangkat lewat `localStorage`, tanpa server backend, tanpa akun, dan tanpa API key.
 
 ## Fitur Utama & Detail Teknis
 
@@ -51,6 +63,8 @@ Bitloop adalah aplikasi latihan koding interaktif untuk Android dan Web. Materi 
 │   └── app/src/main/
 │       ├── AndroidManifest.xml        # Izin INTERNET & POST_NOTIFICATIONS
 │       └── res/                       # Ikon adaptif & mipmap khusus Bitloop {>_}
+├── docs/
+│   └── logo.svg                       # Aset logo studio repositori
 ├── public/
 │   ├── audio/bitty/README.md          # Panduan file suara .mp3 & override SFX
 │   └── redeem.json                    # Template contoh kode event pemain
@@ -105,6 +119,7 @@ Bitloop adalah aplikasi latihan koding interaktif untuk Android dan Web. Materi 
 │   └── index.css                      # Variabel CSS, keyframe GPU, safe-area
 ├── capacitor.config.json              # Konfigurasi Android Capacitor (dev.gueawan.bitloop)
 ├── index.html                         # viewport-fit=cover & Google Fonts display=swap
+├── LICENSE                            # Lisensi CC BY-NC-SA 4.0 & hak cipta
 ├── package.json
 └── vite.config.ts                     # base: './' untuk aset lokal Android WebView
 ```
@@ -193,3 +208,16 @@ Pipeline startup (`src/services/startupService.ts`) membaca `about.json` dengan 
   }
 }
 ```
+
+## Lisensi & Aturan Penggunaan
+
+Bitloop dirilis di bawah lisensi [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](LICENSE). Hak cipta (c) 2026 Fathir Adila Satriawan ([@gueawan](https://github.com/gueawan)). Lisensi ini berlaku untuk kode sumber, materi kurikulum, serta aset visual dan audio di repositori ini.
+
+| Boleh Dilakukan | Tidak Boleh Dilakukan |
+| --- | --- |
+| Menggunakan aplikasi secara gratis untuk belajar mandiri, sekolah, atau kuliah. | **Penggunaan komersial:** Menjual aplikasi, distribusi berbayar, memasang iklan, paywall, atau langganan, memasukkannya ke kursus atau bootcamp berbayar, atau memakainya untuk layanan bisnis dan monetisasi tanpa izin tertulis dari pembuat. |
+| Membaca, meninjau, dan mempelajari seluruh kode sumber. | **Distribusi tertutup (closed-source):** Memodifikasi Bitloop lalu merilis APK atau build web sambil menyembunyikan atau menahan kode sumber hasil modifikasinya. |
+| Melakukan fork, memodifikasi, menambah fitur, atau mengadaptasi kode untuk proyek non-komersial. | **Menghapus atribusi atau mengklaim karya sendiri:** Menghapus nama pembuat asli, menghapus file lisensi, atau mengklaim Bitloop sebagai karya asli buatan sendiri. |
+| Mendistribusikan ulang atau men-deploy versi modifikasi ke publik, selama seluruh kode sumber hasil modifikasi tetap terbuka di bawah lisensi yang sama (`CC BY-NC-SA 4.0`) dan mencantumkan kredit yang jelas kepada pembuat asli (`Fathir Adila Satriawan / @gueawan`) beserta tautan ke [repositori asli](https://github.com/gueawan/Bitloop). | **Mengubah lisensi:** Mengganti lisensi fork atau karya turunan ke lisensi yang lebih permisif (seperti MIT) atau lisensi tertutup (proprietary). |
+
+Jika tertarik untuk kerja sama atau lisensi komersial, hubungi pembuat secara langsung melalui GitHub di [@gueawan](https://github.com/gueawan).
