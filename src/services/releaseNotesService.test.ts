@@ -1,10 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { GITHUB_CONFIG } from '../config/githubConfig';
 import {
   fetchPublicReleaseNotes,
   getBundledReleaseNotes,
   getEffectiveVersionTag,
   normalizeVersionTag,
+  parseChangelogMarkdown,
   parseReleaseBodyToChanges,
 } from './releaseNotesService';
 
@@ -111,11 +115,12 @@ test('fetchPublicReleaseNotes falls back cleanly to bundled local notes when tim
   assert.equal(result.releases[0].source, 'bundled');
 });
 
-test('getBundledReleaseNotes has zero em dashes and bilingual entries', () => {
+test('getBundledReleaseNotes has zero em dashes, real 2026-12-19 date, and bilingual entries', () => {
   for (const locale of ['id', 'en'] as const) {
     const entries = getBundledReleaseNotes(locale);
     assert.ok(entries.length >= 9);
     assert.equal(entries[0].version, 'v1.4.0');
+    assert.equal(entries[0].publishedAt, '2026-12-19');
     for (const entry of entries) {
       assert.ok(!entry.title.includes('—') && !entry.title.includes('–'));
       for (const change of entry.changes) {
@@ -123,4 +128,42 @@ test('getBundledReleaseNotes has zero em dashes and bilingual entries', () => {
       }
     }
   }
+});
+
+test('parseChangelogMarkdown parses root CHANGELOG.md cleanly and fetchPublicReleaseNotes syncs via CORS-safe GET', async () => {
+  const changelogMd = fs.readFileSync(path.join(process.cwd(), 'CHANGELOG.md'), 'utf8');
+  assert.ok(!changelogMd.includes('—'), 'CHANGELOG.md must not contain em dashes');
+  assert.ok(!/\p{Extended_Pictographic}/u.test(changelogMd), 'CHANGELOG.md must not contain emojis');
+
+  const parsed = parseChangelogMarkdown(changelogMd);
+  assert.ok(parsed.length >= 9, `Expected >= 9 releases, got ${parsed.length}`);
+  assert.equal(parsed[0].version, 'v1.4.0');
+  assert.equal(parsed[0].publishedAt, '2026-12-19');
+  assert.ok(parsed[0].title.includes('Go (Golang)'));
+  assert.ok(parsed[0].changes.some((c) => c.tag === 'NEW'));
+  assert.ok(parsed[0].changes.some((c) => c.tag === 'IMPROVED'));
+  assert.ok(parsed[0].changes.some((c) => c.tag === 'FIX'));
+
+  let seenUrl = '';
+  let seenHeaders: HeadersInit | undefined;
+  const liveRes = await fetchPublicReleaseNotes({
+    locale: 'id',
+    bustCache: true,
+    fetchImpl: (async (url: string | URL, init?: RequestInit) => {
+      seenUrl = String(url);
+      seenHeaders = init?.headers;
+      return new Response(changelogMd, { status: 200 });
+    }) as typeof fetch,
+  });
+
+  assert.equal(liveRes.fetchedFromRemote, true);
+  assert.equal(liveRes.latestVersion, 'v1.4.0');
+  assert.equal(liveRes.releases[0].publishedAt, '2026-12-19');
+  assert.equal(seenHeaders, undefined);
+  assert.match(seenUrl, /^https:\/\/raw\.githubusercontent\.com\/gueawan\/Bitloop\/main\/CHANGELOG\.md\?t=\d+$/);
+  assert.equal(
+    GITHUB_CONFIG.changelogWebUrl,
+    'https://github.com/gueawan/Bitloop/blob/main/CHANGELOG.md'
+  );
+  assert.equal(GITHUB_CONFIG.repoWebUrl, 'https://github.com/gueawan/Bitloop');
 });

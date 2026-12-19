@@ -113,13 +113,95 @@ export function parseReleaseBodyToChanges(body: string): ReleaseChangeItem[] {
   return items.slice(0, 12);
 }
 
+/**
+ * Parses a structured Markdown CHANGELOG (`## [v1.4.0] - 2026-12-19` + optional `### Subtitle` + bullets)
+ * into `ReleaseEntry[]` suitable for `ReleaseNotesModal`.
+ */
+export function parseChangelogMarkdown(
+  markdown: string,
+  url: string = GITHUB_CONFIG.changelogWebUrl
+): ReleaseEntry[] {
+  if (typeof markdown !== 'string' || markdown.trim().length === 0) return [];
+
+  const lines = markdown.split(/\r?\n/);
+  const entries: ReleaseEntry[] = [];
+
+  let currentVersion = '';
+  let currentDate = '';
+  let currentTitle = '';
+  let currentBodyLines: string[] = [];
+
+  const flushCurrent = () => {
+    if (!currentVersion) return;
+    const bodyText = currentBodyLines.join('\n').trim();
+    const changes = parseReleaseBodyToChanges(bodyText);
+    if (changes.length > 0) {
+      entries.push({
+        version: currentVersion,
+        title: currentTitle || currentVersion,
+        publishedAt: currentDate || '2026-12-19',
+        url,
+        source: 'github',
+        changes,
+      });
+    }
+    currentVersion = '';
+    currentDate = '';
+    currentTitle = '';
+    currentBodyLines = [];
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    // Match `## [v1.4.0] - 2026-12-19` or `## v1.4.0 (2026-12-19)` or `## v1.4.0 - 2026-12-19: Optional Title`
+    const versionHeading = trimmed.match(
+      /^##\s+\[?(v?\d+\.\d+(?:\.\d+)?)\]?(?:\s*(?:[-–—:]|\()\s*(\d{4}-\d{2}-\d{2})\)?)?(?:\s*[:\-]\s*(.+))?$/i
+    );
+    if (versionHeading) {
+      flushCurrent();
+      currentVersion = normalizeVersionTag(versionHeading[1]);
+      currentDate = versionHeading[2]?.trim() ?? '';
+      currentTitle = versionHeading[3]?.trim() ?? '';
+      continue;
+    }
+
+    if (!currentVersion) continue;
+
+    // Optional subtitle immediately under version heading (e.g., `### Go (Golang), 16 Units...`)
+    if (!currentTitle && currentBodyLines.length === 0) {
+      const subHeading = trimmed.match(/^###\s+(.+)$/);
+      if (subHeading) {
+        const candidate = subHeading[1].trim();
+        const lower = candidate.toLowerCase();
+        const isTagGroupHeading =
+          lower === 'new' ||
+          lower === 'added' ||
+          lower === 'improved' ||
+          lower === 'changed' ||
+          lower === 'fixed' ||
+          lower === 'bug fixes' ||
+          lower === 'new features';
+        if (!isTagGroupHeading) {
+          currentTitle = candidate;
+          continue;
+        }
+      }
+    }
+
+    currentBodyLines.push(rawLine);
+  }
+
+  flushCurrent();
+  return entries.slice(0, 15);
+}
+
 export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[] {
   if (locale === 'en') {
     return [
       {
         version: 'v1.4.0',
         title: 'Go (Golang) 8th Language, 16 Units (80 Levels) & 4-Section Learning Path',
-        publishedAt: '2027-01-12',
+        publishedAt: '2026-12-19',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -144,7 +226,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v1.3.3',
         title: 'Zero-Overlap 3D Folders, Official GitHub Leagues, Light Nav Contrast & 100dvh Lessons',
-        publishedAt: '2027-01-05',
+        publishedAt: '2026-12-17',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -173,7 +255,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v1.3.2',
         title: 'Modal Portal Fix, Zero-Glitch Folder Proxy, Richer Avatar Studio & League Profiles',
-        publishedAt: '2027-01-02',
+        publishedAt: '2026-12-15',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -202,7 +284,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v1.3.1',
         title: 'Precision 3D Folder Paper Morph & GitHub About / League Sync',
-        publishedAt: '2026-12-30',
+        publishedAt: '2026-12-13',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -223,7 +305,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v1.3.0',
         title: 'Multi-Part Progress Rings, Richer Bitty & Paper-Sheet 3D Morph',
-        publishedAt: '2026-12-28',
+        publishedAt: '2026-12-11',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -252,7 +334,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v1.2.0',
         title: 'Floating Pill Nav, True 3D Folder Morph & Unified Motion',
-        publishedAt: '2026-12-24',
+        publishedAt: '2026-12-08',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -281,7 +363,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v1.1.0',
         title: 'Bitty Personalities, 3D Folders, Code Typing & 12-Unit Mastery',
-        publishedAt: '2026-12-22',
+        publishedAt: '2026-12-05',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -314,7 +396,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v1.0.1',
         title: 'Bitty Onboarding, Weekly Leagues, Account & Avatar Studio',
-        publishedAt: '2026-12-20',
+        publishedAt: '2026-12-02',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -343,7 +425,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v0.5.0',
         title: 'Points Economy, Bottom Sheets & Dynamic Release Notes',
-        publishedAt: '2026-12-18',
+        publishedAt: '2026-11-26',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -376,7 +458,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v0.4.0',
         title: '7-Unit Mastery Paths, Final Boss & Spotlight Tour',
-        publishedAt: '2026-12-10',
+        publishedAt: '2026-11-18',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -397,7 +479,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
       {
         version: 'v0.3.0',
         title: 'Coding Studio Foundation',
-        publishedAt: '2026-12-01',
+        publishedAt: '2026-11-10',
         url: GITHUB_CONFIG.releasesWebUrl,
         source: 'bundled',
         changes: [
@@ -418,7 +500,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v1.4.0',
       title: 'Bahasa ke-8 Go (Golang), 16 Unit (80 Level) & Jalur 4 Bagian',
-      publishedAt: '2027-01-12',
+      publishedAt: '2026-12-19',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -443,7 +525,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v1.3.3',
       title: 'Folder 3D Bebas Dobel, Liga Resmi GitHub, Navigasi Mode Terang & Pelajaran 100dvh',
-      publishedAt: '2027-01-05',
+      publishedAt: '2026-12-17',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -472,7 +554,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v1.3.2',
       title: 'Perbaikan Portal Modal, Proxy Folder 3D Mulus, Studio Avatar & Profil Liga',
-      publishedAt: '2027-01-02',
+      publishedAt: '2026-12-15',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -501,7 +583,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v1.3.1',
       title: 'Presisi Animasi Kertas Folder 3D & Sinkronisasi About / Liga GitHub',
-      publishedAt: '2026-12-30',
+      publishedAt: '2026-12-13',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -522,7 +604,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v1.3.0',
       title: 'Cincin Progres Multi-Bagian, Bitty Lebih Hidup & Morph Lembar Kertas',
-      publishedAt: '2026-12-28',
+      publishedAt: '2026-12-11',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -551,7 +633,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v1.2.0',
       title: 'Navigasi Kapsul Melayang, Morph Folder 3D & Animasi Terpadu',
-      publishedAt: '2026-12-24',
+      publishedAt: '2026-12-08',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -580,7 +662,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v1.1.0',
       title: 'Kepribadian Bitty, Folder 3D, Ketik Kode & 12 Unit Bahasa',
-      publishedAt: '2026-12-22',
+      publishedAt: '2026-12-05',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -613,7 +695,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v1.0.1',
       title: 'Onboarding Bitty, Kompetisi Liga, Akun & Avatar Studio',
-      publishedAt: '2026-12-20',
+      publishedAt: '2026-12-02',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -642,7 +724,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v0.5.0',
       title: 'Sistem Poin, Bottom Sheet & Catatan Rilis Otomatis',
-      publishedAt: '2026-12-18',
+      publishedAt: '2026-11-26',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -675,7 +757,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v0.4.0',
       title: 'Jalur 7 Unit, Ujian Final & Panduan Interaktif',
-      publishedAt: '2026-12-10',
+      publishedAt: '2026-11-18',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -696,7 +778,7 @@ export function getBundledReleaseNotes(locale: AppLocale = 'id'): ReleaseEntry[]
     {
       version: 'v0.3.0',
       title: 'Fondasi Studio Koding',
-      publishedAt: '2026-12-01',
+      publishedAt: '2026-11-10',
       url: GITHUB_CONFIG.releasesWebUrl,
       source: 'bundled',
       changes: [
@@ -839,35 +921,64 @@ function mapGitHubApiReleases(rawList: unknown): ReleaseEntry[] {
 
 export interface FetchReleasesOptions {
   locale?: AppLocale;
+  rawChangelogUrl?: string;
   releasesApiUrl?: string;
   rawFallbackUrl?: string;
   timeoutMs?: number;
+  bustCache?: boolean;
   fetchImpl?: typeof fetch;
 }
 
 /**
- * Fetches latest public GitHub releases (zero API key, strict 3.5s timeout).
- * Always falls back cleanly to cached releases or bundled local release notes.
+ * Fetches release notes from GitHub (`CHANGELOG.md` first via CORS-safe simple GET,
+ * then GitHub Releases API / fallback JSON). Always falls back cleanly to cached or bundled notes.
  */
 export async function fetchPublicReleaseNotes(
   options: FetchReleasesOptions = {}
 ): Promise<ReleaseFetchResult> {
   const locale = options.locale ?? 'id';
+  const changelogUrl = options.rawChangelogUrl ?? GITHUB_CONFIG.rawChangelogUrl;
   const apiUrl = options.releasesApiUrl ?? GITHUB_CONFIG.releasesApiUrl;
   const fallbackUrl = options.rawFallbackUrl ?? GITHUB_CONFIG.rawReleasesFallbackUrl;
-  const timeoutMs = options.timeoutMs ?? GITHUB_CONFIG.requestTimeoutMs;
+  const timeoutMs = options.timeoutMs ?? GITHUB_CONFIG.startupTimeoutMs;
+  const bustCache = options.bustCache === true;
   const bundled = getBundledReleaseNotes(locale);
 
-  const fetchWithTimeout = (url: string): Promise<Response> =>
+  // 1. Primary: CORS-safe raw CHANGELOG.md (zero custom headers, zero GitHub API rate limit)
+  try {
+    const changelogRes = await safeFetch(changelogUrl, {
+      timeoutMs,
+      fetchImpl: options.fetchImpl,
+      bustCache,
+    });
+    if (changelogRes.ok) {
+      const markdown = await changelogRes.text();
+      const parsed = parseChangelogMarkdown(markdown, GITHUB_CONFIG.changelogWebUrl);
+      if (parsed.length > 0) {
+        saveCachedRemoteReleases(parsed);
+        const latestVersion = getEffectiveVersionTag(parsed);
+        return {
+          releases: parsed,
+          latestVersion,
+          fetchedFromRemote: true,
+          hasNewerThanBundled: compareSemver(latestVersion, APP_VERSION) > 0,
+        };
+      }
+    }
+  } catch {
+    // Fall through to GitHub Releases API below
+  }
+
+  const fetchJsonWithTimeout = (url: string): Promise<Response> =>
     safeFetch(url, {
       timeoutMs,
       fetchImpl: options.fetchImpl,
       headers: { Accept: 'application/vnd.github+json' },
-      cache: 'no-store',
+      bustCache,
     });
 
   try {
-    const response = await fetchWithTimeout(apiUrl);
+    const response = await fetchJsonWithTimeout(apiUrl);
     if (response.ok) {
       const json = (await response.json()) as unknown;
       const remote = mapGitHubApiReleases(json);
@@ -887,7 +998,11 @@ export async function fetchPublicReleaseNotes(
   }
 
   try {
-    const fallbackRes = await fetchWithTimeout(fallbackUrl);
+    const fallbackRes = await safeFetch(fallbackUrl, {
+      timeoutMs,
+      fetchImpl: options.fetchImpl,
+      bustCache,
+    });
     if (fallbackRes.ok) {
       const json = (await fallbackRes.json()) as unknown;
       const remote = mapGitHubApiReleases(json);

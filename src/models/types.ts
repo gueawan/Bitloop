@@ -244,16 +244,24 @@ export interface RemoteLeagueRival {
   avatarConfig?: Partial<AvatarConfig>;
 }
 
+export interface RemoteLeagueTierReward {
+  promotion: number;
+  top1: number;
+}
+
 export interface RemoteLeagueTierConfig {
   promotionTop: number;
   demotionBottom: number;
+  rewardPoints?: number;
   rivals: RemoteLeagueRival[];
 }
 
 export interface RemoteLeaguesDataset {
+  version?: number;
   weekId: string;
   seasonTitle: LocalizedText;
   endsAt: string;
+  rewards?: Partial<Record<LeagueTierId, RemoteLeagueTierReward>>;
   tiers: Record<LeagueTierId, RemoteLeagueTierConfig>;
   source: 'github' | 'bundled';
 }

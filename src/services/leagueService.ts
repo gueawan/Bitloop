@@ -5,6 +5,7 @@ import {
   RemoteLeaguesDataset,
   RemoteLeagueRival,
   RemoteLeagueTierConfig,
+  RemoteLeagueTierReward,
 } from '../models/types';
 import {
   DEMOTION_BOTTOM_COUNT,
@@ -172,7 +173,9 @@ function parseTierRivals(rawRivals: unknown, tier: LeagueTierId): RemoteLeagueRi
 }
 
 /**
- * Parses and validates an external `leagues.json` payload into a normalized RemoteLeaguesDataset.
+ * Parses and validates an external `league.json` payload into a normalized RemoteLeaguesDataset.
+ * Supports `weekId`/`seasonId`, `seasonTitle`/`seasonName`, top-level `promotionCount`/`demotionCount`,
+ * `rewards`, and per-tier `rivals`/`bots`/`players` lists.
  */
 export function parseRemoteLeaguesJson(
   raw: unknown,
@@ -184,15 +187,18 @@ export function parseRemoteLeaguesJson(
   }
 
   const obj = raw as Record<string, unknown>;
-  const weekId =
+  const weekIdCandidate =
     typeof obj.weekId === 'string' && obj.weekId.trim().length > 0
-      ? obj.weekId.trim().slice(0, 32)
+      ? obj.weekId.trim()
+      : typeof obj.seasonId === 'string' && obj.seasonId.trim().length > 0
+      ? obj.seasonId.trim()
       : null;
+  const weekId = weekIdCandidate ? weekIdCandidate.slice(0, 32) : null;
 
   if (!weekId) return null;
 
   const fallback = getBundledLeaguesDataset(now);
-  const seasonTitle = parseLocalizedTitle(obj.seasonTitle, {
+  const seasonTitle = parseLocalizedTitle(obj.seasonTitle ?? obj.seasonName, {
     id: `Musim ${weekId}`,
     en: `Season ${weekId}`,
   });
@@ -201,6 +207,47 @@ export function parseRemoteLeaguesJson(
     typeof obj.endsAt === 'string' && Number.isFinite(Date.parse(obj.endsAt))
       ? obj.endsAt
       : fallback.endsAt;
+
+  const version =
+    typeof obj.version === 'number' && Number.isFinite(obj.version) && obj.version > 0
+      ? Math.floor(obj.version)
+      : undefined;
+
+  const globalPromotionDefault =
+    typeof obj.promotionCount === 'number' &&
+    Number.isFinite(obj.promotionCount) &&
+    obj.promotionCount >= 0
+      ? Math.min(15, Math.floor(obj.promotionCount))
+      : null;
+
+  const globalDemotionDefault =
+    typeof obj.demotionCount === 'number' &&
+    Number.isFinite(obj.demotionCount) &&
+    obj.demotionCount >= 0
+      ? Math.min(15, Math.floor(obj.demotionCount))
+      : null;
+
+  let rewards: Partial<Record<LeagueTierId, RemoteLeagueTierReward>> | undefined;
+  if (obj.rewards && typeof obj.rewards === 'object' && !Array.isArray(obj.rewards)) {
+    const parsedRewards: Partial<Record<LeagueTierId, RemoteLeagueTierReward>> = {};
+    for (const [rk, rv] of Object.entries(obj.rewards as Record<string, unknown>)) {
+      const mappedTier = TIER_KEY_ALIASES[rk.trim().toLowerCase()];
+      if (!mappedTier || !rv || typeof rv !== 'object' || Array.isArray(rv)) continue;
+      const rec = rv as Record<string, unknown>;
+      const promotion =
+        typeof rec.promotion === 'number' && Number.isFinite(rec.promotion) && rec.promotion >= 0
+          ? Math.floor(rec.promotion)
+          : 0;
+      const top1 =
+        typeof rec.top1 === 'number' && Number.isFinite(rec.top1) && rec.top1 >= 0
+          ? Math.floor(rec.top1)
+          : 0;
+      parsedRewards[mappedTier] = { promotion, top1 };
+    }
+    if (Object.keys(parsedRewards).length > 0) {
+      rewards = parsedRewards;
+    }
+  }
 
   const rawTiers =
     obj.tiers && typeof obj.tiers === 'object' && !Array.isArray(obj.tiers)
@@ -231,6 +278,8 @@ export function parseRemoteLeaguesJson(
 
     const rawParticipants = Array.isArray(rawTier.rivals)
       ? rawTier.rivals
+      : Array.isArray(rawTier.bots)
+      ? rawTier.bots
       : Array.isArray(rawTier.players)
       ? rawTier.players
       : [];
@@ -239,27 +288,45 @@ export function parseRemoteLeaguesJson(
       matchedAnyTier = true;
     }
 
+    const rawPromo =
+      typeof rawTier.promotionTop === 'number'
+        ? rawTier.promotionTop
+        : typeof rawTier.promotionCount === 'number'
+        ? rawTier.promotionCount
+        : globalPromotionDefault;
+
     const promotionTop =
       tier === 'diamond'
         ? 0
-        : typeof rawTier.promotionTop === 'number' &&
-          Number.isFinite(rawTier.promotionTop) &&
-          rawTier.promotionTop >= 0
-        ? Math.min(15, Math.floor(rawTier.promotionTop))
+        : typeof rawPromo === 'number' && Number.isFinite(rawPromo) && rawPromo >= 0
+        ? Math.min(15, Math.floor(rawPromo))
         : emptyTier.promotionTop;
+
+    const rawDemo =
+      typeof rawTier.demotionBottom === 'number'
+        ? rawTier.demotionBottom
+        : typeof rawTier.demotionCount === 'number'
+        ? rawTier.demotionCount
+        : globalDemotionDefault;
 
     const demotionBottom =
       tier === 'bronze'
         ? 0
-        : typeof rawTier.demotionBottom === 'number' &&
-          Number.isFinite(rawTier.demotionBottom) &&
-          rawTier.demotionBottom >= 0
-        ? Math.min(15, Math.floor(rawTier.demotionBottom))
+        : typeof rawDemo === 'number' && Number.isFinite(rawDemo) && rawDemo >= 0
+        ? Math.min(15, Math.floor(rawDemo))
         : emptyTier.demotionBottom;
+
+    const rewardPoints =
+      typeof rawTier.rewardPoints === 'number' &&
+      Number.isFinite(rawTier.rewardPoints) &&
+      rawTier.rewardPoints >= 0
+        ? Math.floor(rawTier.rewardPoints)
+        : rewards?.[tier]?.top1;
 
     tiers[tier] = {
       promotionTop,
       demotionBottom,
+      ...(rewardPoints !== undefined ? { rewardPoints } : {}),
       rivals,
     };
   }
@@ -267,9 +334,11 @@ export function parseRemoteLeaguesJson(
   if (!matchedAnyTier) return null;
 
   return {
+    ...(version !== undefined ? { version } : {}),
     weekId,
     seasonTitle,
     endsAt,
+    ...(rewards ? { rewards } : {}),
     tiers,
     source,
   };
@@ -344,9 +413,9 @@ export async function syncLeaguesFromGitHub(options?: {
   nowMs?: number;
 }): Promise<LeagueSyncResult> {
   const {
-    url = GITHUB_CONFIG.leaguesUrl,
+    url = GITHUB_CONFIG.leagueUrl,
     force = false,
-    timeoutMs = GITHUB_CONFIG.requestTimeoutMs,
+    timeoutMs = force ? GITHUB_CONFIG.manualRequestTimeoutMs : GITHUB_CONFIG.startupTimeoutMs,
     fetchImpl,
     storage,
     nowMs = Date.now(),
@@ -363,7 +432,7 @@ export async function syncLeaguesFromGitHub(options?: {
     const res = await safeFetch(url, {
       timeoutMs,
       fetchImpl,
-      cache: 'no-store',
+      bustCache: force,
     });
 
     if (!res.ok) {

@@ -322,11 +322,13 @@ export default function App() {
 
   // Dynamic public GitHub Release Notes sync (zero API key, strict 3.5s timeout, offline cached fallback)
   const syncReleaseNotes = useCallback(
-    async (allowAutoShow: boolean) => {
+    async (allowAutoShow: boolean, bustCache: boolean = false) => {
       setIsSyncingReleases(true);
       try {
         const result = await fetchPublicReleaseNotes({
           locale: progress.settings.locale,
+          timeoutMs: bustCache ? GITHUB_CONFIG.manualRequestTimeoutMs : GITHUB_CONFIG.startupTimeoutMs,
+          bustCache,
         });
         setReleases(result.releases);
         setHasRemoteReleases(
@@ -385,7 +387,7 @@ export default function App() {
   const handleOpenReleaseNotes = useCallback(() => {
     setHasMountedReleaseNotes(true);
     setIsReleaseNotesOpen(true);
-    void syncReleaseNotes(false);
+    void syncReleaseNotes(false, true);
   }, [syncReleaseNotes]);
 
   const routeScreenRef = useRef(route.screen);

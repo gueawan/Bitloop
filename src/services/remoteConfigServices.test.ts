@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { GITHUB_CONFIG } from '../config/githubConfig';
 import {
   getBundledAboutConfig,
   loadCachedAboutConfig,
@@ -275,4 +278,89 @@ test('smart weekly rollover promotes user on newer remote weekId, resets weeklyX
   assert.equal(rolled.league.pendingRolloverBanner.toWeekId, '2026-W53');
   assert.equal(rolled.league.pendingRolloverBanner.finalRank, 1);
   assert.equal(rolled.league.pendingRolloverBanner.previousWeeklyXp, 300);
+});
+
+test('repository root league.json parses cleanly, caches locally, and falls back gracefully on error or invalid JSON', async () => {
+  assert.equal(
+    GITHUB_CONFIG.leagueUrl,
+    'https://raw.githubusercontent.com/gueawan/Bitloop/main/league.json'
+  );
+
+  const rawLeagueJson = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), 'league.json'), 'utf8')
+  ) as unknown;
+
+  const parsed = parseRemoteLeaguesJson(rawLeagueJson, 'github');
+  assert.ok(parsed);
+  assert.equal(parsed!.version, 1);
+  assert.equal(parsed!.weekId, '2026-W51');
+  assert.equal(parsed!.tiers.bronze.rivals.length, 8);
+  assert.equal(parsed!.tiers.diamond.promotionTop, 0);
+  assert.equal(parsed!.tiers.bronze.demotionBottom, 0);
+  assert.equal(parsed!.rewards?.gold?.top1, 100);
+
+  const storage = createMemoryStorage();
+  let seenUrl = '';
+  let seenHeaders: HeadersInit | undefined;
+
+  // 1. Live CORS-safe fetch with force=true busts cache via ?t= and persists to localStorage
+  const synced = await syncLeaguesFromGitHub({
+    force: true,
+    storage,
+    nowMs: Date.parse('2026-12-19T12:00:00Z'),
+    fetchImpl: (async (url: string | URL, init?: RequestInit) => {
+      seenUrl = String(url);
+      seenHeaders = init?.headers;
+      return new Response(JSON.stringify(rawLeagueJson), { status: 200 });
+    }) as typeof fetch,
+  });
+
+  assert.equal(synced.fetchedFromRemote, true);
+  assert.equal(synced.dataset.weekId, '2026-W51');
+  assert.equal(seenHeaders, undefined);
+  assert.match(seenUrl, /^https:\/\/raw\.githubusercontent\.com\/gueawan\/Bitloop\/main\/league\.json\?t=\d+$/);
+  assert.ok(storage.getItem(REMOTE_LEAGUES_STORAGE_KEY));
+
+  // 2. Network error falls back seamlessly to last cached valid config
+  const offlineRes = await syncLeaguesFromGitHub({
+    force: true,
+    storage,
+    nowMs: Date.parse('2026-12-19T12:05:00Z'),
+    fetchImpl: (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch,
+  });
+  assert.equal(offlineRes.fetchedFromRemote, false);
+  assert.equal(offlineRes.dataset.weekId, '2026-W51');
+  assert.equal(offlineRes.dataset.tiers.silver.rivals.length, 8);
+
+  // 3. Invalid JSON falls back cleanly to last cached valid config without corrupting storage
+  const malformedRes = await syncLeaguesFromGitHub({
+    force: true,
+    storage,
+    nowMs: Date.parse('2026-12-19T12:10:00Z'),
+    fetchImpl: (async () => new Response('<html>invalid</html>', { status: 200 })) as typeof fetch,
+  });
+  assert.equal(malformedRes.fetchedFromRemote, false);
+  assert.equal(malformedRes.dataset.weekId, '2026-W51');
+  assert.equal(malformedRes.dataset.tiers.gold.rivals.length, 8);
+
+  // 4. Same-week league.json refresh never wipes user weeklyXp or tier
+  const profile = createDefaultProfile(new Date('2026-12-19T12:00:00Z'));
+  const activeLeague = {
+    tier: 'gold' as const,
+    joined: true,
+    weekKey: '2026-W51',
+    lastLeagueWeekId: '2026-W51',
+    weeklyXp: 420,
+  };
+  const sameWeekCheck = reconcileWeeklyLeagueRollover(
+    activeLeague,
+    profile,
+    new Date('2026-12-19T12:10:00Z'),
+    synced.dataset
+  );
+  assert.equal(sameWeekCheck.changed, false);
+  assert.equal(sameWeekCheck.league.weeklyXp, 420);
+  assert.equal(sameWeekCheck.league.tier, 'gold');
 });
