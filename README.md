@@ -220,4 +220,3 @@ Bitloop is licensed under the [Creative Commons Attribution-NonCommercial-ShareA
 | Fork, modify, add features, or adapt the codebase for non-commercial projects. | **Removing attribution or rebranding as your own:** Removing the original author's name or license file, or claiming Bitloop as your own original creation. |
 | Redistribute or deploy modified versions publicly, as long as the full modified source code stays open under the same `CC BY-NC-SA 4.0` license and clearly credits the original creator (`@gueawan`) with a link to [the original repository](https://github.com/gueawan/Bitloop). | **Changing the license:** Relicensing forks or derivative works under a more permissive license (such as MIT) or a proprietary license. |
 
-For commercial licensing or collaboration inquiries, contact the author directly on GitHub at [@gueawan](https://github.com/gueawan).
