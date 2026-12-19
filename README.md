@@ -211,7 +211,7 @@ The startup pipeline (`src/services/startupService.ts`) fetches `about.json` wit
 
 ## License & Usage Rules
 
-Bitloop is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](LICENSE) license. Copyright (c) 2026 Fathir Adila Satriawan ([@gueawan](https://github.com/gueawan)). This covers the source code, curriculum content, and visual/audio assets in this repository.
+Bitloop is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](LICENSE) license. Copyright (c) 2026 @gueawan (https://github.com/gueawan)). This covers the source code, curriculum content, and visual/audio assets in this repository.
 
 | Allowed | Prohibited |
 | --- | --- |
