@@ -211,7 +211,7 @@ Pipeline startup (`src/services/startupService.ts`) membaca `about.json` dengan 
 
 ## Lisensi & Aturan Penggunaan
 
-Bitloop dirilis di bawah lisensi [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](LICENSE). Hak cipta (c) 2026 Fathir Adila Satriawan ([@gueawan](https://github.com/gueawan)). Lisensi ini berlaku untuk kode sumber, materi kurikulum, serta aset visual dan audio di repositori ini.
+Bitloop dirilis di bawah lisensi [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](LICENSE). Hak cipta (c) 2026 @gueawan (https://github.com/gueawan)). Lisensi ini berlaku untuk kode sumber, materi kurikulum, serta aset visual dan audio di repositori ini.
 
 | Boleh Dilakukan | Tidak Boleh Dilakukan |
 | --- | --- |
