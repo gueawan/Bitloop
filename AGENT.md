@@ -1,94 +1,97 @@
 # AGENT.md
 
-Engineering and design contract for AI coding agents working on Bitloop (`v1.4.0`). Follow every constraint below before editing code, adding features, or committing changes.
+Engineering and design contract for AI coding agents working on Bitloop (**Native Android `v1.6.1`** & **Web `v1.4.0`**). Follow every constraint below before editing code, adding features, or committing changes.
 
-## 1. Architecture & Key File Map
+## 1. Dual-Edition Repository Scope
+
+This repository contains two editions:
+
+- **Primary Active Target: Native Android (`bitloop-native/`, `v1.6.1`, `versionCode: 161`)**
+  - 100% native React Native 0.88 + Expo SDK 58 app (`dev.gueawan.bitloop`, zero WebView, `arm64-v8a`, **Android 7.0+ / API 24**).
+  - Read `bitloop-native/AGENTS.md` alongside this file when working inside `bitloop-native/`.
+- **Web Edition (`src/`, `public/`, `v1.4.0`)**
+  - React 19 + TypeScript + Vite + Tailwind CSS web reference app.
+  - **Strict Isolation Rule:** Keep `src/`, `public/`, and root `android/` untouched unless the user explicitly asks to modify the Web edition.
+
+## 2. Native Android (`bitloop-native/`) Key File Map
 
 | Concern | Primary Files |
 |---|---|
-| Root state, lazy routes, native Back handler | `src/App.tsx`, `src/main.tsx` |
-| Domain models & progress schema | `src/models/types.ts` |
-| Persistence, `.json` export/import, wipe | `src/services/storageService.ts` |
-| Lesson evaluation, 30-min heart regen, backup validator | `src/utils/lessonEngine.ts` |
-| Weekly leagues & 19 mission badges (`computeAchievements`, anti-farm bonus claim) | `src/utils/leagueEngine.ts` |
-| Course metadata & dynamic lazy loaders (8 languages) | `src/data/courseIndex.ts`, `src/services/courseRepository.ts`, `src/data/courses/*.ts` |
-| Material 3 Dark/Light presets & DOM variable writer | `src/theme/presets.ts`, `src/theme/themeTransition.ts` |
-| UI fonts (`--app-font-sans`) & reactive code font size (`--code-font-size`) | `src/theme/fonts.ts`, `src/index.css`, `index.html` |
-| Bilingual UI strings (`id` / `en`) & `APP_SEMVER` | `src/l10n/strings.ts` |
-| Local time greetings, `YYYY-MM-DD` streak keys, `auto` locale resolver | `src/utils/timeLocale.ts` |
-| Startup pipeline (storage sync, token apply, 2500ms update check) | `src/services/startupService.ts`, `src/components/SplashScreen.tsx`, `src/components/UpdateOfferModal.tsx` |
-| 3D folder icon & single-element rAF top-slot spring popup | `src/components/FolderIcon3D.tsx`, `src/components/FolderPopup.tsx`, `src/utils/folderMotion.ts` |
-| Home screen, centered Bitty, `main.loop` wireframe, 4 mobile easter-egg slots | `src/screens/WelcomeScreen.tsx`, `src/components/BackgroundSchematics.tsx`, `src/components/BitloopLogo.tsx` |
-| 4-section Learning Path & 8-type Lesson Engine (FLIP blocks, sandbox) | `src/screens/LearningPathScreen.tsx`, `src/screens/LessonScreen.tsx`, `src/components/CodeBlockChip.tsx`, `src/components/LiveHtmlPreview.tsx` |
-| 8-step Onboarding (including Target Harian) & Settings Sheet | `src/screens/OnboardingScreen.tsx`, `src/screens/SettingsSheet.tsx` |
-| Hybrid Bitty voice (`.mp3`) + Web Audio SFX engine | `src/services/bittyVoice.ts`, `src/services/audioHapticService.ts`, `public/audio/bitty/README.md` |
-| Personality-driven notifications (Capacitor / Web / in-app banner) | `src/services/notificationService.ts`, `src/components/BittyNotificationBanner.tsx` |
-| Self-managed Redeem Code system (SHA-256 Creator + GitHub `redeem.json`) | `src/services/redeemService.ts`, `src/config/tokens.ts`, `src/components/ResourceShopModal.tsx`, `scripts/hash-token.mjs` |
-| Native Android hooks & Capacitor config | `src/services/nativeAndroidService.ts`, `capacitor.config.json`, `android/app/src/main/AndroidManifest.xml` |
-| Cloud Android APK builder | `.github/workflows/build-apk.yml` |
+| Root shell, startup splash, boot-up, spring tabs, modals | `bitloop-native/App.tsx`, `bitloop-native/index.ts` |
+| Expo Android config, plugins (`minSdk 24`, edge-to-edge, signing) | `bitloop-native/app.config.ts`, `bitloop-native/babel.config.js`, `bitloop-native/plugins/*.js` |
+| Startup splash, boot-up welcome & direct APK update popup | `bitloop-native/src/components/StartupSplashOverlay.tsx`, `BootUpWelcomeOverlay.tsx`, `UpdateOfferPopup.tsx` |
+| Bitty mascot with organic voice-synced talking mouth | `bitloop-native/src/components/BittyMascot.tsx`, `bitloop-native/src/utils/bittyDialogue.ts` |
+| Single-channel Bitty `.mp3` voice (77 clips) + reactive speaking state | `bitloop-native/src/services/audioService.ts`, `bitloop-native/src/services/audioAssetMap.ts` |
+| 17 preloaded tactile `.wav` SFX engine (`0ms` latency) | `bitloop-native/src/services/sfxService.ts`, `bitloop-native/assets/audio/sfx/*.wav` |
+| Zero-blur radial ripple theme provider (5 Dark + 4 Light presets) | `bitloop-native/src/context/ThemeContext.tsx`, `bitloop-native/src/components/ThemeRevealOverlay.tsx`, `bitloop-native/src/theme/presets.ts` |
+| UI fonts (`AppText`) & reactive Code Font Size (`13`/`15`/`18`/`system`) | `bitloop-native/src/components/AppText.tsx`, `bitloop-native/src/theme/fonts.ts`, `bitloop-native/src/theme/typography.ts` |
+| 3D folder pocket-lip clipped popups (`Daftar Kursus` & `Ringkasan Sintaks`) | `bitloop-native/src/components/FolderIcon3D.tsx`, `FolderPopup.tsx`, `bitloop-native/src/utils/folderMotion.ts` |
+| Flush bottom sheets, toggles & UI-thread SFX volume slider | `bitloop-native/src/components/SlideUpSheet.tsx`, `ToggleSwitch.tsx`, `SettingsBottomSheet.tsx` |
+| Cached static-cutout 6-step Guided Tour & Floating Pill Bottom Nav | `bitloop-native/src/components/SpotlightTour.tsx`, `BottomTabBar.tsx`, `bitloop-native/src/context/OverlayPortalContext.tsx` |
+| Core screens (Onboarding, Home, Learn, Lesson, League, Profile) | `bitloop-native/src/screens/*.tsx` |
+| Curriculum data (8 languages, 128 units, 640 levels) | `bitloop-native/src/data/courseIndex.ts`, `bitloop-native/src/data/courses/*.ts`, `bitloop-native/src/services/courseRepository.ts` |
+| Remote sync, GitHub Releases direct `.apk` parser, CHANGELOG cache | `bitloop-native/src/services/remoteSyncService.ts`, `bitloop-native/src/config/githubConfig.ts`, `bitloop-native/src/components/ReleaseNotesSheet.tsx` |
+| Persistence, debounced writes, `.json` backup, changelog seen tracking | `bitloop-native/src/services/storageService.ts`, `bitloop-native/src/services/kvStore.ts` |
+| Accountless weekly Top 15 League (Firebase RTDB REST API) | `bitloop-native/src/services/leagueService.ts`, `bitloop-native/src/utils/leagueEngine.ts` |
+| Offline 2-tier HMAC-SHA256 redeem tokens & GitHub `redeem.json` | `bitloop-native/src/utils/redeemToken.ts`, `bitloop-native/src/services/redeemService.ts` |
+| Bilingual UI strings (`id` / `en`) & `APP_SEMVER` | `bitloop-native/src/l10n/strings.ts` |
+| Cloud Release APK build & GitHub Releases auto-publish (`v*` tags) | `.github/workflows/build-native-apk.yml` |
 
-## 2. Non-Negotiable Performance & UI Constraints
+## 3. Non-Negotiable Engineering, Performance & UI Rules
 
-- **Zero `backdrop-filter: blur()`:** Never add blur filters on scrims, navbars, cards, or modals. Use solid or tinted opaque tokens (`--app-scrim`, `--app-folder-scrim`, `--app-surface`).
-- **Zero external animation libraries:** Do not install Framer Motion, GSAP, or Lottie. Keep animations GPU-composited (`transform` and `opacity` only) via CSS keyframes, native FLIP (`getBoundingClientRect`), or the single-element rAF spring loop in `src/utils/folderMotion.ts`.
-- **Isolated ticking state:** Never place a 1-second or 60-second `setInterval` inside `App.tsx`, `WelcomeScreen.tsx`, or `ResourceShopModal.tsx` root state. Isolate countdowns and clocks in `React.memo` leaf components (`HeartCountdownBadge`, `ClueCountdownBadge`, `TimeGreetingText`). Keep `App.tsx` recovery event-driven via exact `setTimeout` + `visibilitychange`.
-- **Clean teardown:** Every `useEffect`, `setInterval`, `setTimeout`, `requestAnimationFrame`, and DOM/Capacitor listener must clean up on unmount. Clear inline `transform` and `will-change` after transitions settle. Disconnect finished Web Audio nodes (`osc.onended`) and keep `sfxAudioCache` capped.
-- **Lazy-loading discipline:** Keep all 8 course files (`src/data/courses/*.ts`) and heavy secondary screens (`LessonScreen`, `LearningPathScreen`, `OnboardingScreen`, `SettingsSheet`, `ReleaseNotesModal`, `CompetitionScreen`, `AccountScreen`) code-split via dynamic `import()` / `React.lazy`.
-- **Semantic CSS tokens only:** Never hardcode dark-only Tailwind utilities (`text-white`, `bg-white/10`, `border-white/10`) on shared UI. Use `--app-bg`, `--app-surface`, `--app-surface-elevated`, `--app-border`, `--app-text`, `--app-text-muted`, `--app-accent`, `--app-on-accent`, `--app-accent-badge-bg`, and `--app-code-bg`. All 4 Light presets (`Paper Sage`, `Crisp Mono`, `Berry Cream`, `Oat Caramel`) must retain `#FFFFFF` `--app-on-accent` and WCAG AA contrast.
-- **Typography separation:** UI font selection writes `--app-font-sans` only and must never override `.font-code` (`IBM Plex Mono`). All code blocks, code chips, sandbox editors, and cheat sheet snippets must consume `--code-font-size` (`small: 13px`, `medium: 15px`, `large: 18px`, `system: 0.9375rem`).
-- **Focus rings (`focus-visible` only):** Never leave stray focus outlines after mouse clicks or touch taps (`:focus:not(:focus-visible) { outline: none; }` and pointer blur on `BottomNavBar` tabs) while keeping `:focus-visible` outlines intact for keyboard navigation.
-- **Layering & layout discipline:**
-  - Portal all modals, bottom sheets, and folder popups to `document.body` at `z-40` or `z-50` so they stay above the `z-30` Floating Pill Bottom Nav.
-  - Respect `viewport-fit=cover` and `.pt-safe` / `.pb-safe` safe-area insets.
-  - Maintain `document.documentElement.scrollWidth <= window.innerWidth` and comfortable `>= 44px` mobile tap targets across `360x740`, `390x844`, `768x1024`, and `1280x800`.
-  - Respect both `prefers-reduced-motion: reduce` and `html[data-reduce-motion="true"]`.
-- **Copy policy:** Zero emojis, zero em dashes (`U+2014`), and zero `"offline"` / `"online"` wording in user-facing UI strings.
+- **Strict 60fps UI-Thread Motion (`react-native-reanimated`):**
+  - Drive all transitions (`AnimatedTabPane`, `FolderPopup`, `SlideUpSheet`, `ThemeRevealOverlay`, `SpotlightTour`, `BittyMascot`, `LessonScreen` blocks, `VolumeSliderSection`) strictly on the UI thread via `opacity` and `transform`.
+  - **Zero abrupt pop-ins or pop-outs:** Every modal, sheet, tooltip, toast, popover, and overlay must animate smoothly in and out and stay mounted until exit completes.
+  - **Zero heavy rasterization:** Never use `captureRef` + `MaskedView` blur snapshots for theme switches, never use SVG `<Mask>` or per-frame `useAnimatedProps` SVG path morphing in `SpotlightTour`, and never attach heavy Android `elevation` shadows to light-mode floating pills.
+  - **Zero tab-switch JS stalls:** Keep all 4 main tabs pre-mounted with referentially stable elements; pause continuous `withRepeat` animations on hidden tabs and defer resuming Home idle animations until after tab settle (`~200ms`).
+- **Android 7.0+ (`minSdkVersion = 24`) & Production Build Hygiene:**
+  - Keep `plugins/withMinSdk24.js` and `plugins/withTransparentNavBar.js` registered in `bitloop-native/app.config.ts` (never hand-edit generated `bitloop-native/android/`).
+  - Keep `babel-preset-expo` explicitly declared in `bitloop-native/package.json` `devDependencies` (synced with `package-lock.json`) so CI `npm ci` + Gradle release bundling always resolves `babel.config.js`.
+  - Strip `console.log`/`debug`/`info` in production builds via `bitloop-native/babel.config.js`.
+  - Never perform synchronous storage or heavy JSON operations on button taps (use `saveUserProgressDebounced`).
+  - Always use `<AppText>` in `bitloop-native/` (zero raw React Native `<Text>`) so UI font selection applies everywhere, and wire `resolveCodeFontNumericSize` into every code block.
+- **Reanimated Worklet & Android Fabric Safety:**
+  - Never call `someRef.current` directly inside `runOnJS(...)` in a worklet; wrap in a `useCallback` JS helper first.
+  - Never toggle `fill="none"` <-> `fill="#hex"` on `react-native-svg` `<Path>` (toggle numeric `fillOpacity` instead).
+- **Audio & Voice Guardrails:**
+  - Single-channel interruptible playback for Bitty's 77 `.mp3` clips (never overlap); strictly suppress voice playback and hide voice buttons when resolved locale is not `'id'`.
+  - Preload all 17 `.wav` SFX players on startup via `preloadNativeSfx()`; honor `soundEnabled` and `sfxVolume` everywhere.
+  - Keep `isBittySpeaking` listeners and timers cleaned up on stop/finish/unmount.
+- **Direct APK Update Flow & Post-Boot Changelog Sequence:**
+  - `parseUpdateOfferFromGitHubRelease` must prefer the first attached `.apk` asset's `browser_download_url` for **Update Sekarang**, falling back to `html_url` only if no `.apk` asset is attached.
+  - Post-onboarding sequence: `Onboarding -> BootUpWelcomeOverlay -> Home settles (~260ms) -> ReleaseNotesSheet` (shown once per version via `lastSeenChangelogVersion`, waiting until closed before starting any queued Guided Tour).
 
-## 3. Core Domain Rules
+## 4. Core Domain Rules
 
-- **Hearts & Clues:**
-  - `MAX_HEARTS = 5`. Hearts regenerate +1 every 30 minutes (`HEART_REGEN_INTERVAL_MS = 30 * 60 * 1000`) from persisted `lastHeartRegenAt`. All bonuses, shop exchanges, and redeem bundles must clamp hearts to `<= 5`.
-  - Clues have no maximum cap above 3 (free recharge only triggers when `clues <= 0` after 5 hours).
-- **Time & Localization:**
-  - Daily streaks, daily goal streaks, and backup file date stamps must use local calendar date keys (`getLocalDateKey()` -> `YYYY-MM-DD`), never UTC `toISOString().slice(0, 10)`.
-  - Redeem code `expiresAt` validation must stay strictly epoch-based (`Date.now() > Date.parse(expiresAt)`).
-  - Keep `settings.languagePreference` (`'auto' | 'id' | 'en'`) separate from resolved `settings.locale` (`'id' | 'en'`), and listen to `languagechange` when `'auto'` is active.
-- **Redeem Security:**
-  - Never commit plaintext Creator tokens anywhere in `src/` or `public/`. Only store lowercase SHA-256 hex digests in `src/config/tokens.ts` (`CREATOR_TOKEN_HASHES`).
-  - Creator tokens never expire and are reusable without writing to `claimedRedeemCodes`. Player codes from `redeem.json` enforce `expiresAt` and single-use tracking in `claimedRedeemCodes`.
-- **3D Folder Origin Refs:**
-  - Keep the `coursesFolderIconRef` and `syntaxFolderIconRef` attached strictly to the untransformed `48x48` `FolderIcon3D` icon wrapper spans in `WelcomeScreen.tsx` so `evaluateFolderFlightFrame` launches cleanly out of the top folder slot and drops back from directly above the pocket.
-- **Capacitor Safety:**
-  - Guard every `@capacitor/*` plugin call (`App`, `StatusBar`, `LocalNotifications`) behind `Capacitor.isNativePlatform()` so standard web browsers and Node unit tests run with zero errors.
-  - Keep `capacitor.config.json` (not `.ts`) because `@capacitor/cli` v7 does not parse `.ts` configs under `typescript@7`. Keep `base: './'` in `vite.config.ts`.
-- **Backward Compatibility:**
-  - Never break existing `localStorage` keys or unit/lesson IDs (`python`, `javascript`, `typescript`, `cpp`, `web`, `java`, `sql`, `go`) when expanding content. Preserve legacy progress fields in `validateProgressBackup()`.
+- **Hearts & Clues:** `MAX_HEARTS = 5`, regenerating +1 every 30 minutes (`30 * 60 * 1000` ms) from persisted `lastHeartRegenAt`. Clues have no upper cap.
+- **Local Calendar & Timezone Safety:** Daily streaks and activity keys must use local `YYYY-MM-DD` (`getLocalDateKey()`), never UTC ISO date slices. Redeem code expiry uses UTC epoch comparison (`Date.now() > Date.parse(expiresAt)`).
+- **Theme Contrast:** All 4 Light presets (`Paper Sage`, `Crisp Mono`, `Berry Cream`, `Oat Caramel`) must retain pure `#FFFFFF` `onAccent` contrast.
+- **Security:** Never commit plaintext secrets or `.env.local`. Inject `EXPO_PUBLIC_REDEEM_TOKEN_SECRET` via GitHub Actions Secrets only.
 
-## 4. Mandatory Verification Checklist
+## 5. Strict Branding, Copy & Privacy Policy
 
-Run these checks before declaring any change done:
+- **Zero Third-Party Brand Mentions:** Strictly **0 occurrences** of third-party language-learning app brands or third-party utility-token brand abbreviations anywhere in `bitloop-native/`, `README.md`, `CHANGELOG.md`, `about.json`, or `AGENT.md`/`AGENTS.md`.
+- **Zero Legal Names:** Strictly **0 occurrences** of any personal legal name anywhere in the repository docs or native app. Use **`gueawan`** / **`@gueawan`** / **`Awan`** only.
+- **UI & Docs Copy Rules:** Zero emojis, zero em dashes (`U+2014`), and zero `"offline"` / `"online"` wording in user-facing UI strings.
+
+## 6. Mandatory Release Verification Checklist
+
+Run these checks before committing or tagging any release:
 
 ```bash
-# 1. TypeScript typecheck
-npm run lint
+cd bitloop-native
 
-# 2. Production build (verify lazy language & screen chunks)
-npm run build
+# 1. TypeScript typecheck (must exit 0)
+npx tsc --noEmit
 
-# 3. Unit tests
-npx tsx --test \
-  src/services/startupService.test.ts \
-  src/utils/folderMotion.test.ts \
-  src/utils/timeLocale.test.ts \
-  src/services/notificationService.test.ts \
-  src/utils/lessonEngine.test.ts \
-  src/services/redeemService.test.ts \
-  src/services/bittyVoice.test.ts \
-  src/services/githubSync.test.ts
+# 2. Core native unit tests (all tests must pass)
+npx tsx --test src/core.native.test.ts
 
-# 4. Sync Android project whenever web assets, plugins, or config change
-npx cap sync android
+# 3. Optional full production Android Hermes bundle check (when Babel/deps change)
+NODE_ENV=production npx expo export --platform android
 ```
 
-- Verify in live browser preview across `360x740`, `390x844`, `768x1024`, and `1280x800` in both Dark Mode and Light Mode with zero console errors, zero React warnings, and zero horizontal overflow.
-- **Never commit:** `.aistudio/`, `metadata.json`, `.env`, `.env.local`, `node_modules/`, `dist/`, `artifacts/`, or plaintext secret tokens.
+- Verify **0 matches** for third-party brand names and legal names across `bitloop-native/`, `README.md`, `CHANGELOG.md`, and `about.json`.
+- Verify `../src/` is untouched (unless Web changes were explicitly requested) and `.env.local` is never staged.
+- On version bumps, synchronize `bitloop-native/package.json`, `bitloop-native/package-lock.json`, `bitloop-native/app.config.ts` (`version`, `versionCode`, `extra.appSemver`), `bitloop-native/src/l10n/strings.ts`, `bitloop-native/src/components/ReleaseNotesSheet.tsx`, `about.json`, `CHANGELOG.md`, `README.md`, and `.github/workflows/build-native-apk.yml`.
+- Pushing a `v*` tag automatically triggers `.github/workflows/build-native-apk.yml`, builds `Bitloop-Native-v*.apk`, and publishes it directly to GitHub Releases.

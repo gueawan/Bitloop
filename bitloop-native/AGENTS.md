@@ -1,41 +1,54 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# AGENTS.md (Bitloop Native Android)
 
-## Expo has changed — do not trust your training data
+Engineering rules for AI coding agents working inside `bitloop-native/` (**Bitloop Native `v1.6.1`**, React Native 0.88 + Expo SDK 58, Android 7.0+ / API 24). See also the repository root `../AGENT.md`.
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+## 1. Architecture Summary
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+- **No Expo Router, No WebView:** This app uses a custom zero-stall pre-mounted 4-tab shell (`TabNavigatorShell` + `AnimatedTabPane` in `App.tsx`) with `OverlayPortalProvider` for root-layered popups, sheets, and tours.
+- **Keep `../src/` Untouched:** Do not edit the legacy Web edition in `../src/`, `../public/`, or `../android/` unless explicitly requested.
+- **Continuous Native Generation (CNG):** Never hand-edit `bitloop-native/android/`. Configure all native Android behavior via `app.config.ts` and config plugins in `plugins/` (`withMinSdk24.js`, `withTransparentNavBar.js`, `withReleaseDebugSigning.js`, `withMavenMirror.js`).
 
-## Commands
+## 2. Core Native Modules & Responsibilities
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+- **Lifecycle & Flows (`App.tsx`):** `StartupSplashOverlay` (storage + course + SFX preload + fast GitHub update check) -> `UpdateOfferPopup` (direct `.apk` download link) -> `OnboardingScreen` -> `BootUpWelcomeOverlay` -> Home -> auto-open `ReleaseNotesSheet` (once per version via `lastSeenChangelogVersion`, never colliding with `SpotlightTour`).
+- **Audio & Mascot:**
+  - `src/services/audioService.ts`: Single-channel interruptible Bitty `.mp3` player (77 Indonesian clips, Indonesian-only guard) + reactive `isBittySpeakingNow()` / `subscribeBittySpeaking()`.
+  - `src/services/sfxService.ts`: 17 preloaded tactile `.wav` SFX (`assets/audio/sfx/*.wav`, `0ms` latency, synced via `syncGlobalSfxSettings`).
+  - `src/components/BittyMascot.tsx`: Smooth GPU-animated organic talking mouth synced to `subscribeBittySpeaking()`, plus blink, float, and mood animations.
+- **UI-Thread Animations (`react-native-reanimated`):**
+  - `App.tsx`: Directional spring-bounce tab switching (`translateX: ±22 -> 0`, `scale: 0.985 -> 1`, `opacity: 0.45 -> 1`).
+  - `src/context/ThemeContext.tsx` & `src/components/ThemeRevealOverlay.tsx`: Instant `startTransition` theme switch + zero-blur GPU radial ripple (`280ms`) and subtle surface settle (`160ms`).
+  - `src/components/FolderPopup.tsx` & `src/utils/folderMotion.ts`: Single-element damped spring popup with exact pocket-lip clipping (`u < 0.26`) and solid blank paper crossfade.
+  - `src/components/SpotlightTour.tsx`: Pre-measured cached rects + static `<Path fillRule="evenodd">` rounded cutout + GPU opacity dip/reveal (zero per-frame SVG morphing).
+  - `src/components/SlideUpSheet.tsx`: Unified flush-to-bottom slide sheet strictly above Bottom Nav.
+  - `src/components/SettingsBottomSheet.tsx`: UI-thread Reanimated `VolumeSliderSection` + custom `ToggleSwitch` + 9 themes + 4 UI fonts + reactive `codeFontSize`.
+- **Remote Sync & Releases:**
+  - `src/services/remoteSyncService.ts`: Parallel CORS-safe GitHub sync (`about.json`, `CHANGELOG.md`, `league.json`, `redeem.json`, and GitHub Releases latest API extracting the first `.apk` `browser_download_url`).
+  - `src/services/leagueService.ts`: Accountless weekly Top 15 leaderboard via Firebase RTDB REST API (zero fake bots, offline cache, retry queue).
+  - `src/utils/redeemToken.ts` & `src/services/redeemService.ts`: Offline 2-tier HMAC-SHA256 cryptographic tokens (`BLP-XXXX-XXXX-XXXX-XXXX`, replay-protected) + GitHub `redeem.json`.
+
+## 3. Strict Guardrails
+
+- **60fps & Zero Abrupt UI:** Animate strictly via GPU `opacity` and `transform`; never let any modal, toast, popover, or card snap in/out abruptly. Pause idle `withRepeat` loops on hidden tabs.
+- **Typography & Code Sizing:** Always use `<AppText>` (zero raw `<Text>`). Wire `resolveCodeFontNumericSize` into every code block and snippet.
+- **Worklets & Fabric Safety:** Wrap `runOnJS` targets in `useCallback` (never pass `ref.current` inside a worklet). Keep `fillOpacity` numeric on SVG `<Path>` instead of toggling `fill="none"`.
+- **Dependencies & Babel:** Keep `babel-preset-expo` explicitly in `devDependencies` (matching Expo SDK 58) and keep `babel.config.js` stripping `console.log`/`debug`/`info` in production.
+- **Branding & Privacy:** Strictly **0 mentions** of third-party language-learning or utility-token brands, and **0 legal names** anywhere (use `gueawan` / `@gueawan` / `Awan` only). Zero emojis, zero em dashes, zero `"offline"` / `"online"` wording in user-facing UI strings.
+
+## 4. Verification & Release Commands
 
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+# Typecheck (must exit 0)
+npx tsc --noEmit
+
+# Native core unit tests (all tests must pass)
+npx tsx --test src/core.native.test.ts
+
+# Local dev server
+npx expo start
+
+# Verify production Android Hermes export when Babel/dependencies change
+NODE_ENV=production npx expo export --platform android
 ```
 
-Run lint and typecheck before declaring any task done.
-
-## Navigation & Routing
-
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
-
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
-
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+Cloud APK builds run via `../.github/workflows/build-native-apk.yml` (Node 20, Java 17, `arm64-v8a`, `minSdkVersion = 24`) and auto-publish `Bitloop-Native-v*.apk` to GitHub Releases on `v*` tag pushes.
