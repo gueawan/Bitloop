@@ -126,8 +126,8 @@ const TAB_INDEX_MAP: Record<MainTabId, number> = {
 };
 
 /**
- * Telegram-style UI-thread directional micro-slide + fade tab pane:
- * - `translateX: ±18 -> 0` based on `nextIndex > prevIndex`, `opacity: 0.2 -> 1`, `190ms`, `Easing.out(Easing.cubic)`.
+ * Refined UI-thread directional micro-slide + fade tab pane:
+ * - `translateX: ±8 -> 0` based on `nextIndex > prevIndex`, `opacity: 0.72 -> 1`, `170ms`, `Easing.out(Easing.cubic)`.
  * - 100% UI-thread driven from `activeTabIdxSv`, `tabDirSv`, and `tabEnterSv` (ZERO React re-renders of child screens).
  */
 const AnimatedTabPane: React.FC<{
@@ -150,9 +150,9 @@ const AnimatedTabPane: React.FC<{
       }
       const p = tabEnterSv.value;
       return {
-        opacity: 0.2 + p * 0.8,
+        opacity: 0.72 + p * 0.28,
         zIndex: 2,
-        transform: [{ translateX: (1 - p) * 18 * tabDirSv.value }],
+        transform: [{ translateX: (1 - p) * 8 * tabDirSv.value }],
       };
     });
 
@@ -190,6 +190,7 @@ const TabNavigatorShell: React.FC<{
   navLabels: Record<MainTabId, string>;
   onMeasureNavRects: (rects: BottomNavTourRects) => void;
   onRegisterTourTarget: (targetId: string, node: React.ComponentRef<typeof View> | null) => void;
+  onTabSettled?: (tab: MainTabId) => void;
   tabControllerRef: React.MutableRefObject<{
     selectTab: (tab: MainTabId) => void;
     getActiveTab: () => MainTabId;
@@ -209,6 +210,7 @@ const TabNavigatorShell: React.FC<{
     navLabels,
     onMeasureNavRects,
     onRegisterTourTarget,
+    onTabSettled,
     tabControllerRef,
   }) => {
     const [activeTab, setActiveTab] = useState<MainTabId>('home');
@@ -220,6 +222,15 @@ const TabNavigatorShell: React.FC<{
     animOnRef.current = animationsEnabled;
     const soundRef = useRef({ soundEnabled, sfxVolume });
     soundRef.current = { soundEnabled, sfxVolume };
+    const onTabSettledRef = useRef(onTabSettled);
+    onTabSettledRef.current = onTabSettled;
+    const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+      return () => {
+        if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+      };
+    }, []);
 
     const selectTab = useCallback(
       (nextTab: MainTabId) => {
@@ -230,19 +241,25 @@ const TabNavigatorShell: React.FC<{
 
         playNativeSfx('tap', soundRef.current.soundEnabled, soundRef.current.sfxVolume);
 
-        // Fire UI-thread directional micro-slide + BottomNav pill slide synchronously at T=0ms
+        // Fire UI-thread subtle directional micro-slide + BottomNav pill slide synchronously at T=0ms
         cancelAnimation(tabEnterSv);
         tabDirSv.value = nextIdx > prevIdx ? 1 : -1;
         activeTabIdxSv.value = nextIdx;
         if (animOnRef.current) {
           tabEnterSv.value = 0;
           tabEnterSv.value = withTiming(1, {
-            duration: 190,
+            duration: 170,
             easing: Easing.out(Easing.cubic),
           });
         } else {
           tabEnterSv.value = 1;
         }
+
+        if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = setTimeout(() => {
+          settleTimerRef.current = null;
+          onTabSettledRef.current?.(nextTab);
+        }, 200);
 
         setActiveTab(nextTab);
       },
@@ -439,6 +456,7 @@ function BitloopRootShell({
   });
   const [tourOpen, setTourOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const [settledTab, setSettledTab] = useState<MainTabId>('home');
   const queuedTourAfterChangelogRef = useRef(false);
   const tourDoneRef = useRef(tourCompletedInitially);
   tourDoneRef.current = tourCompletedInitially;
@@ -992,8 +1010,10 @@ function BitloopRootShell({
   );
 
   const isTabTreeActive = !lessonSession && !bootUpActive;
+  const isHomeIdleActive = isTabTreeActive && settledTab === 'home';
+  const isLearnIdleActive = isTabTreeActive && settledTab === 'learn';
 
-  // Keep all 4 screen elements 100% referentially stable across tab switches (ZERO screen re-renders on tab tap!)
+  // Keep all 4 screen elements 100% referentially stable across tab switches (ZERO screen re-renders during tab slide!)
   const homeScreenEl = useMemo(
     () => (
       <HomeScreen
@@ -1010,7 +1030,7 @@ function BitloopRootShell({
         onRecordCheatSheetRead={handleRecordCheatSheetRead}
         onOpenReleaseNotes={handleOpenReleaseNotes}
         allowWelcomeVoice={startupSplashDone && !bootUpActive && !showOnboarding}
-        isActive={isTabTreeActive}
+        isActive={isHomeIdleActive}
       />
     ),
     [
@@ -1029,7 +1049,7 @@ function BitloopRootShell({
       startupSplashDone,
       bootUpActive,
       showOnboarding,
-      isTabTreeActive,
+      isHomeIdleActive,
     ]
   );
 
@@ -1042,10 +1062,10 @@ function BitloopRootShell({
         onOpenResourceShop={handleOpenResourceShop}
         onStartLesson={handleStartLesson}
         onClaimChest={handleClaimChest}
-        isActive={isTabTreeActive}
+        isActive={isLearnIdleActive}
       />
     ),
-    [progress, catalog, handleBackToHome, handleOpenResourceShop, handleStartLesson, handleClaimChest, isTabTreeActive]
+    [progress, catalog, handleBackToHome, handleOpenResourceShop, handleStartLesson, handleClaimChest, isLearnIdleActive]
   );
 
   const leagueScreenEl = useMemo(
@@ -1137,6 +1157,7 @@ function BitloopRootShell({
           navLabels={navLabels}
           onMeasureNavRects={handleMeasureNavRects}
           onRegisterTourTarget={registerTourTarget}
+          onTabSettled={setSettledTab}
           tabControllerRef={tabControllerRef}
         />
 

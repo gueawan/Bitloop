@@ -44,14 +44,18 @@ interface FolderPopupProps {
   children: React.ReactNode;
 }
 
+const POCKET_LIP_Y_RATIO = 0.4;
+const POCKET_CLIP_RELEASE_U = 0.26;
+
 /**
  * Clean single-element GPU-only Folder Popup (`Daftar Kursus` & `Ringkasan Sintaks`):
  * - Uses the exact full-screen `rootSize` from `OverlayPortalContext` so the paper emerges
  *   strictly from the 48x48 `FolderIcon3D` mouth on Frame 0 (never hovering over the label).
- * - Crossfades inner content cleanly to `opacity: 0` while small (`u < 0.36` open / `u < 0.55` close)
- *   so ONLY a clean blank `theme.surface` paper card travels into/out of the folder mouth.
- * - Renders inside root `OverlayPortal` (`zIndex: 200`, `elevation: 32`) strictly ABOVE
- *   the Bottom Navigation bar (`zIndex: 30`) with a full-screen dimmed backdrop.
+ * - Wraps the flying card in an exact pocket-lip clip layer (`bottom: rootH - folderLipY` while
+ *   `u < 0.26`, `bottom: 0` once `u >= 0.26`) so the paper emerges cleanly from BEHIND the
+ *   front flap and tucks back BEHIND it with ZERO piercing and ZERO duplicate folder icon.
+ * - Crossfades inner content cleanly to `opacity: 0` while small so ONLY a solid blank paper
+ *   sheet travels into/out of the folder pocket.
  */
 export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
   ({
@@ -88,6 +92,7 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
     const geomSy = useSharedValue(0.04);
     const geomHasOrigin = useSharedValue(false);
     const isCompactSv = useSharedValue(rootSize.width < 640);
+    const pocketClipBottomSv = useSharedValue(0);
 
     const padTop = Math.max(insets.top + 12, 20);
     const padBottom = Math.max(insets.bottom + 14, 20);
@@ -115,7 +120,15 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
       geomSy.value = geom.sy;
       geomHasOrigin.value = geom.hasOrigin;
       isCompactSv.value = rw < 640;
-    }, [rootSize.width, rootSize.height, padTop, padBottom, geomDx, geomDy, geomSx, geomSy, geomHasOrigin, isCompactSv]);
+
+      const orig = savedOriginRef.current;
+      if (geom.hasOrigin && orig) {
+        const folderLipY = orig.top + orig.height * POCKET_LIP_Y_RATIO;
+        pocketClipBottomSv.value = Math.max(0, rh - folderLipY);
+      } else {
+        pocketClipBottomSv.value = 0;
+      }
+    }, [rootSize.width, rootSize.height, padTop, padBottom, geomDx, geomDy, geomSx, geomSy, geomHasOrigin, isCompactSv, pocketClipBottomSv]);
 
     const fireTouchdown = useCallback(() => {
       if (touchdownFiredRef.current) return;
@@ -262,6 +275,13 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
       return { opacity: frame.contentOpacity };
     });
 
+    const pocketClipStyle = useAnimatedStyle(() => {
+      const clipActive = geomHasOrigin.value && progress.value < POCKET_CLIP_RELEASE_U;
+      return {
+        bottom: clipActive ? pocketClipBottomSv.value : 0,
+      };
+    });
+
     const paperLayerStyle = useAnimatedStyle(() => {
       const frame = evaluateFolderFlightFrame(
         progress.value,
@@ -279,13 +299,7 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
     return (
       <OverlayPortal active={mounted} zIndex={210}>
         <View
-          style={[
-            styles.root,
-            {
-              paddingTop: padTop,
-              paddingBottom: padBottom,
-            },
-          ]}
+          style={styles.root}
           pointerEvents={visible ? 'auto' : 'none'}
         >
           {/* Full-screen dimmed backdrop cleanly covering the Bottom Navigation bar */}
@@ -299,32 +313,50 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
             <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
           </Animated.View>
 
+          {/* Pocket-lip clip container: clips strictly at folderLipY while u < 0.26 so paper emerges from / tucks BEHIND the front flap */}
           <Animated.View
-            renderToHardwareTextureAndroid
-            style={[
-              styles.panel,
-              panelStyle,
-              {
-                height: cardHeight,
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-              },
-            ]}
+            pointerEvents="box-none"
+            style={[styles.pocketClipLayer, pocketClipStyle]}
           >
-            <Animated.View style={[styles.contentWrap, contentStyle]}>
-              {children}
-            </Animated.View>
-
-            {/* Clean blank paper surface (theme.surface) while small so text never shrinks into a sticker */}
-            <Animated.View
-              pointerEvents="none"
+            <View
+              pointerEvents="box-none"
               style={[
-                StyleSheet.absoluteFill,
-                styles.paperOverlay,
-                paperLayerStyle,
-                { backgroundColor: theme.surface },
+                styles.panelStage,
+                {
+                  height: rootSize.height,
+                  paddingTop: padTop,
+                  paddingBottom: padBottom,
+                },
               ]}
-            />
+            >
+              <Animated.View
+                renderToHardwareTextureAndroid
+                style={[
+                  styles.panel,
+                  panelStyle,
+                  {
+                    height: cardHeight,
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Animated.View style={[styles.contentWrap, contentStyle]}>
+                  {children}
+                </Animated.View>
+
+                {/* Clean blank paper surface (theme.surface) while small so text never shrinks into a sticker */}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    styles.paperOverlay,
+                    paperLayerStyle,
+                    { backgroundColor: theme.surface },
+                  ]}
+                />
+              </Animated.View>
+            </View>
           </Animated.View>
         </View>
       </OverlayPortal>
@@ -339,6 +371,19 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
+  },
+  pocketClipLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    overflow: 'hidden',
+  },
+  panelStage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,

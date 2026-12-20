@@ -168,7 +168,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   const hapticsOn = progress.settings.hapticsEnabled;
   const soundOn = progress.settings.soundEnabled;
   const animOn = progress.settings.animationsEnabled;
-  const idleAnimOn = animOn && isActive;
+  // Defer resuming continuous idle loops by ~200ms whenever Home becomes active so tab slide never drops a frame
+  const [deferredIdleActive, setDeferredIdleActive] = useState(isActive);
+  useEffect(() => {
+    if (!isActive) {
+      setDeferredIdleActive(false);
+      return;
+    }
+    const timer = setTimeout(() => setDeferredIdleActive(true), 200);
+    return () => clearTimeout(timer);
+  }, [isActive]);
+  const idleAnimOn = animOn && deferredIdleActive;
   const voiceOn = progress.settings.bittyVoiceEnabled ?? true;
   const sfxVolume = progress.settings.sfxVolume ?? 70;
   const voiceSupported = isBittyVoiceSupportedForLocale(locale);
