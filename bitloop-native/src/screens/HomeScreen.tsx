@@ -14,6 +14,7 @@ import { AppLocale, CourseMeta, UserProgress } from '../models/types';
 import {
   isBittyVoiceSupportedForLocale,
   playBittyVoice,
+  playNativeSfx,
   triggerNativeHaptic,
 } from '../services/audioService';
 import { pickNextBittyLine } from '../utils/bittyDialogue';
@@ -28,7 +29,6 @@ import { CoursesFolderModal } from '../components/CoursesFolderModal';
 import { FolderIcon3D } from '../components/FolderIcon3D';
 import { NativeOriginRect } from '../components/FolderPopup';
 import { MainLoopWireframe } from '../components/MainLoopWireframe';
-import { ReleaseNotesSheet } from '../components/ReleaseNotesSheet';
 import { TactilePressable } from '../components/TactileButton';
 import {
   ChevronIcon,
@@ -56,6 +56,8 @@ interface HomeScreenProps {
   onToggleBittyVoice: () => void;
   onRefreshSync: () => Promise<void>;
   onRecordCheatSheetRead?: () => void;
+  onOpenReleaseNotes?: () => void;
+  allowWelcomeVoice?: boolean;
   isActive?: boolean;
 }
 
@@ -154,6 +156,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   onToggleBittyVoice,
   onRefreshSync,
   onRecordCheatSheetRead,
+  onOpenReleaseNotes,
+  allowWelcomeVoice = true,
   isActive = true,
 }) => {
   const { theme } = useTheme();
@@ -162,6 +166,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   const strings = useMemo(() => getStrings(locale), [locale]);
   const personality = progress.settings.bittyPersonality ?? 'normal';
   const hapticsOn = progress.settings.hapticsEnabled;
+  const soundOn = progress.settings.soundEnabled;
   const animOn = progress.settings.animationsEnabled;
   const idleAnimOn = animOn && isActive;
   const voiceOn = progress.settings.bittyVoiceEnabled ?? true;
@@ -183,8 +188,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   const [syntaxEjected, setSyntaxEjected] = useState(false);
   const [syntaxOrigin, setSyntaxOrigin] = useState<NativeOriginRect | null>(null);
 
-  // Exact 1:1 modals: v1.5.1 -> ReleaseNotesSheet (CHANGELOG.md), (i) -> AboutAwanSheet
-  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  // Exact 1:1 modals: v1.6.0 -> ReleaseNotesSheet (owned by App), (i) -> AboutAwanSheet
   const [aboutOpen, setAboutOpen] = useState(false);
 
   // Interactive Bitty tap toast
@@ -207,7 +211,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   }, [locale]);
 
   useEffect(() => {
-    if (voiceSupported && voiceOn && !sessionWelcomeVoicePlayed) {
+    if (allowWelcomeVoice && voiceSupported && voiceOn && !sessionWelcomeVoicePlayed) {
       sessionWelcomeVoicePlayed = true;
       void playBittyVoice('welcome_back', {
         locale,
@@ -216,7 +220,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
         volumePercent: sfxVolume,
       });
     }
-  }, [voiceSupported, voiceOn, locale, personality, sfxVolume]);
+  }, [allowWelcomeVoice, voiceSupported, voiceOn, locale, personality, sfxVolume]);
 
   useEffect(() => {
     return () => {
@@ -269,6 +273,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
   const openCoursesFolder = () => {
     void triggerNativeHaptic('tap', hapticsOn);
+    playNativeSfx('tap', soundOn, sfxVolume);
     void measureRelativeToRoot(coursesIconRef.current).then((rect) => {
       setCoursesOrigin(rect);
       setCoursesOpen(true);
@@ -277,6 +282,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
   const openSyntaxFolder = () => {
     void triggerNativeHaptic('tap', hapticsOn);
+    playNativeSfx('tap', soundOn, sfxVolume);
     onRecordCheatSheetRead?.();
     void measureRelativeToRoot(syntaxIconRef.current).then((rect) => {
       setSyntaxOrigin(rect);
@@ -296,6 +302,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
     if (isRapid) {
       rapidTapRef.current = [];
       void triggerNativeHaptic('levelUp', hapticsOn);
+      playNativeSfx('combo', soundOn, sfxVolume);
       if (voiceSupported && voiceOn) {
         void playBittyVoice('bitty_rapid_tap', {
           locale,
@@ -308,6 +315,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
       setBittyToast(pickNextBittyLine(personality, 'rapidTap', locale, learnerName));
     } else {
       void triggerNativeHaptic('tap', hapticsOn);
+      playNativeSfx('tap', soundOn, sfxVolume);
       if (voiceSupported && voiceOn) {
         void playBittyVoice('bitty_tap', {
           locale,
@@ -360,7 +368,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             <TactilePressable
               onPress={() => {
                 void triggerNativeHaptic('selection', hapticsOn);
-                setReleaseNotesOpen(true);
+                playNativeSfx('tap', soundOn, sfxVolume);
+                onOpenReleaseNotes?.();
               }}
               style={[
                 styles.versionPill,
@@ -552,6 +561,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
               <TactilePressable
                 onPress={() => {
                   void triggerNativeHaptic('tap', hapticsOn);
+                  playNativeSfx('tap', soundOn, sfxVolume);
                   onContinueCourse();
                 }}
                 style={[
@@ -589,6 +599,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
               <TactilePressable
                 onPress={() => {
                   void triggerNativeHaptic('selection', hapticsOn);
+                  playNativeSfx('tap', soundOn, sfxVolume);
                   onOpenImportProgress();
                 }}
                 style={[
@@ -838,6 +849,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             <Pressable
               onPress={() => {
                 void triggerNativeHaptic('tap', hapticsOn);
+                playNativeSfx('tap', soundOn, sfxVolume);
                 onOpenResourceShop();
               }}
               style={[styles.pointShopStrip, { borderTopColor: theme.border }]}
@@ -904,17 +916,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
         catalog={catalog}
         progress={progress}
         onClose={() => setSyntaxOpen(false)}
-      />
-
-      {/* Exact 1:1 Release Notes / CHANGELOG.md Center Popup (triggered by v1.5.1 pill) */}
-      <ReleaseNotesSheet
-        visible={releaseNotesOpen}
-        locale={locale}
-        strings={strings}
-        hapticsEnabled={hapticsOn}
-        animationsEnabled={animOn}
-        onStartLearning={onContinueCourse}
-        onClose={() => setReleaseNotesOpen(false)}
       />
 
       {/* Exact 1:1 About Awan Slide-Up Sheet (triggered by (i) Info button) */}

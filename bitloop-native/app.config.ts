@@ -4,13 +4,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Bitloop',
   slug: 'bitloop',
-  version: '1.5.1',
+  version: '1.6.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
   android: {
     package: 'dev.gueawan.bitloop',
-    versionCode: 151,
+    versionCode: 160,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#181214',
@@ -26,6 +26,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     './plugins/withReleaseDebugSigning',
     './plugins/withMavenMirror',
     './plugins/withTransparentNavBar',
+    './plugins/withMinSdk24',
     'expo-font',
     'expo-localization',
     'expo-audio',
@@ -50,6 +51,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
   ],
   extra: {
-    appSemver: '1.5.1',
+    appSemver: '1.6.0',
   },
 });

@@ -3,6 +3,15 @@
 All notable changes to Bitloop are documented in this file.
 Format follows semantic versioning with structured `[NEW]`, `[IMPROVED]`, and `[FIX]` entries.
 
+## [1.6.0] - 2026-12-20
+### Startup Update Check, Boot-Up Welcome, Duolingo SFX & 60fps Android 7.0+ Optimization
+- [NEW] Layar *loading* pembuka dengan pengecekan pembaruan otomatis dari GitHub Releases (popup **Update Sekarang** / **Nanti Dulu**).
+- [NEW] Animasi sambutan ala komputer menyala (*boot-up sequence*) setelah menyelesaikan pemilihan awal (Onboarding) yang disambung otomatis ke catatan rilis `v1.6.0`.
+- [NEW] Efek suara interaksi (SFX) baru yang hangat dan responsif ala Duolingo (termasuk suara ketuk, jawaban benar/kombo, salah, dan selesai level) dengan *preloading* instan.
+- [NEW] Animasi interaktif khusus untuk setiap tipe soal kuis (Susun Blok, Pilihan Ganda, Isian/Ketik Kode, Perbaiki Bug, serta animasi umpan balik benar & getar salah).
+- [IMPROVED] Optimalisasi performa 60fps menyeluruh untuk berbagai perangkat Android (Android 7.0+): transisi ganti tema gelap/terang lebih ringan dengan *snapshot* resolusi optimal, perpindahan tab geser arah (*directional slide*) responsif, animasi kartu level, *Ganti Bagian*, serta animasi kertas folder lebih solid tanpa *fade* aneh.
+- [FIXED] Perbaikan *slider* Volume SFX agar ringan digeser di UI thread, penerapan pengaturan Ukuran Font Kode di seluruh blok kuis & ringkasan sintaks, perbaikan *overlap* ikon Bottom Nav, serta audit menyeluruh Liga, About, Changelog, Privasi, dan Ketentuan oleh `gueawan`.
+
 ## [v1.5.1] - 2026-12-20
 ### Aplikasi Android 100% Native, Animasi 60fps & Paritas Fitur Penuh
 - [NEW] Migrasi penuh ke aplikasi Android 100% Native (React Native + Expo, tanpa WebView) oleh `gueawan` dengan ukuran APK jauh lebih ringkas.

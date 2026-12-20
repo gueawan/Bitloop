@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -9,6 +9,7 @@ import Animated, {
   cancelAnimation,
   Easing,
   FadeInDown,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -17,10 +18,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { useTheme } from '../context/ThemeContext';
-import { getStrings } from '../l10n/strings';
+import { AppStrings, getStrings } from '../l10n/strings';
 import { AppLocale, BittyPersonality, CheatSheet, Course, CourseMeta, Lesson, Unit, UserProgress } from '../models/types';
 import { getCachedCourseById, loadCourseById } from '../services/courseRepository';
-import { triggerNativeHaptic } from '../services/audioService';
+import { playNativeSfx, triggerNativeHaptic } from '../services/audioService';
 import { resolveCodeFontNumericSize } from '../theme/fonts';
 import { pickNextBittyLine } from '../utils/bittyDialogue';
 import {
@@ -377,6 +378,183 @@ interface SectionSummary {
   hasActiveLesson: boolean;
 }
 
+/**
+ * Smooth GPU-animated expand/collapse wrapper for the `PELAJARAN X DARI 5` level node card:
+ * glides open (`opacity: 0->1`, `scale: 0.94->1`, `translateY: -8->0`, smooth height reveal)
+ * and glides closed cleanly without jolting the path layout below.
+ */
+const AnimatedNodePopover: React.FC<{
+  visible: boolean;
+  animationsEnabled: boolean;
+  children: React.ReactNode;
+}> = React.memo(({ visible, animationsEnabled, children }) => {
+  const [mounted, setMounted] = useState(visible);
+  const progress = useSharedValue(visible ? 1 : 0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const finishClose = useCallback(() => {
+    setMounted(false);
+  }, []);
+
+  useEffect(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    cancelAnimation(progress);
+
+    if (visible) {
+      setMounted(true);
+      if (!animationsEnabled) {
+        progress.value = 1;
+        return;
+      }
+      progress.value = withTiming(1, {
+        duration: 215,
+        easing: Easing.out(Easing.cubic),
+      });
+    } else if (mounted) {
+      if (!animationsEnabled) {
+        progress.value = 0;
+        setMounted(false);
+        return;
+      }
+      progress.value = withTiming(
+        0,
+        { duration: 175, easing: Easing.in(Easing.cubic) },
+        (finished) => {
+          if (finished) runOnJS(finishClose)();
+        }
+      );
+      timerRef.current = setTimeout(finishClose, 210);
+    }
+
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [visible, mounted, animationsEnabled, progress, finishClose]);
+
+  const outerStyle = useAnimatedStyle(() => ({
+    maxHeight: progress.value * 310,
+    opacity: progress.value,
+    overflow: 'hidden' as const,
+  }));
+
+  const innerStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: (1 - progress.value) * -8 },
+      { scale: 0.94 + progress.value * 0.06 },
+    ],
+  }));
+
+  if (!mounted) return null;
+
+  return (
+    <Animated.View style={[{ width: '100%', alignItems: 'center' }, outerStyle]}>
+      <Animated.View style={[{ width: '100%', alignItems: 'center' }, innerStyle]}>
+        {children}
+      </Animated.View>
+    </Animated.View>
+  );
+});
+
+const SectionPickerCard: React.FC<{
+  sec: SectionSummary;
+  isSelected: boolean;
+  strings: AppStrings;
+  onSelect: (index: number) => void;
+}> = React.memo(({ sec, isSelected, strings, onSelect }) => {
+  const { theme } = useTheme();
+  return (
+    <Pressable
+      onPress={() => onSelect(sec.index)}
+      style={({ pressed }) => [
+        styles.pickerItem,
+        {
+          backgroundColor: isSelected ? theme.surfaceElevated : theme.bg,
+          borderColor: isSelected ? theme.accent : theme.border,
+          opacity: pressed ? 0.88 : 1,
+        },
+      ]}
+    >
+      <View style={styles.pickerItemTop}>
+        <View style={styles.flexOne}>
+          <View style={styles.sectionMetaRow}>
+            <View
+              style={[
+                styles.sectionPill,
+                { backgroundColor: isSelected ? theme.accent : theme.accentSoft },
+              ]}
+            >
+              <AppText
+                weight="extraBold"
+                style={[
+                  styles.sectionPillText,
+                  { color: isSelected ? theme.onAccent : theme.accent },
+                ]}
+              >
+                {strings.sectionLabel(sec.index + 1).toUpperCase()}
+              </AppText>
+            </View>
+            <AppText
+              weight="semiBold"
+              tabular
+              style={[styles.sectionUnitRange, { color: theme.textMuted }]}
+            >
+              {strings.sectionUnitRange(sec.startUnitIndex + 1, sec.endUnitIndex + 1)}
+            </AppText>
+            {sec.isCompleted && (
+              <View style={[styles.statusBadge, { backgroundColor: theme.successBg }]}>
+                <CheckIcon size={11} color={theme.success} />
+                <AppText weight="bold" style={{ fontSize: 10, color: theme.success }}>
+                  {strings.sectionCompletedBadge}
+                </AppText>
+              </View>
+            )}
+            {sec.hasActiveLesson && !sec.isCompleted && (
+              <View style={[styles.statusBadge, { backgroundColor: theme.accentSoft }]}>
+                <AppText weight="bold" style={{ fontSize: 10, color: theme.accent }}>
+                  {strings.sectionActiveBadge}
+                </AppText>
+              </View>
+            )}
+          </View>
+          <AppText weight="bold" style={{ fontSize: 14.5, color: theme.text, marginTop: 6 }}>
+            {sec.title}
+          </AppText>
+          <AppText
+            weight="regular"
+            style={{ fontSize: 12, lineHeight: 17, color: theme.textMuted, marginTop: 2 }}
+          >
+            {sec.description}
+          </AppText>
+        </View>
+
+        <View style={styles.starMetricRow}>
+          <StarIcon size={13} color={theme.warning} filled />
+          <AppText weight="bold" tabular style={{ fontSize: 12, color: theme.warning }}>
+            {sec.earnedStars}/{sec.maxStars}
+          </AppText>
+        </View>
+      </View>
+
+      <View style={styles.pickerProgressRow}>
+        <View style={[styles.pickerTrack, { backgroundColor: theme.surface }]}>
+          <View
+            style={[
+              styles.sectionFill,
+              { width: `${sec.percent}%`, backgroundColor: theme.accent },
+            ]}
+          />
+        </View>
+        <AppText weight="semiBold" tabular style={{ fontSize: 11, color: theme.textMuted }}>
+          {sec.completedLessons}/{sec.totalLessons} ({sec.percent}%)
+        </AppText>
+      </View>
+    </Pressable>
+  );
+});
+
 export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
   progress,
   catalog,
@@ -390,9 +568,16 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
   const locale = progress.settings.locale;
   const strings = useMemo(() => getStrings(locale), [locale]);
   const hapticsOn = progress.settings.hapticsEnabled;
+  const soundOn = progress.settings.soundEnabled;
+  const sfxVolume = progress.settings.sfxVolume ?? 70;
   const animOn = progress.settings.animationsEnabled;
   const idleAnimOn = animOn && isActive;
   const codeFontSizePx = resolveCodeFontNumericSize(progress.settings.codeFontSize);
+  const sectionEnterSv = useSharedValue(1);
+  const sectionContentAnimStyle = useAnimatedStyle(() => ({
+    opacity: 0.25 + sectionEnterSv.value * 0.75,
+    transform: [{ translateY: (1 - sectionEnterSv.value) * 10 }],
+  }));
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const activeMeta = useMemo(
@@ -500,13 +685,27 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
   const nextSection = sections[safeSectionIndex + 1] ?? null;
   const outOfHearts = progress.hearts <= 0;
 
-  const handleSelectSection = (index: number) => {
-    void triggerNativeHaptic('selection', hapticsOn);
-    setActiveSection(index);
-    setSectionPickerOpen(false);
-    setOpenPopoverLessonId(null);
-    scrollRef.current?.scrollTo({ y: 0, animated: true });
-  };
+  const handleSelectSection = useCallback(
+    (index: number) => {
+      void triggerNativeHaptic('selection', hapticsOn);
+      playNativeSfx('tap', soundOn, sfxVolume);
+      setSectionPickerOpen(false);
+      setOpenPopoverLessonId(null);
+      if (index !== activeSection) {
+        setActiveSection(index);
+        if (animOn) {
+          cancelAnimation(sectionEnterSv);
+          sectionEnterSv.value = 0;
+          sectionEnterSv.value = withTiming(1, {
+            duration: 210,
+            easing: Easing.out(Easing.cubic),
+          });
+        }
+      }
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    },
+    [hapticsOn, soundOn, sfxVolume, activeSection, animOn, sectionEnterSv]
+  );
 
   const handleStartRefill = () => {
     if (!course || course.units.length === 0) return;
@@ -740,6 +939,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
         )}
 
         {/* Active Section Units (4 units mounted for locked 60fps scroll over fixed root AppBackground) */}
+        <Animated.View style={sectionContentAnimStyle}>
         {course &&
           currentSection &&
           currentSection.units.map((unit, localIdx) => {
@@ -816,6 +1016,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                     <TactilePressable
                       onPress={() => {
                         void triggerNativeHaptic('tap', hapticsOn);
+                        playNativeSfx('tap', soundOn, sfxVolume);
                         setActiveCheatSheet({
                           sheet: unit.cheatSheet,
                           unitTitle: `${strings.unitLabel(globalIndex + 1)} · ${unit.title[locale]}`,
@@ -890,6 +1091,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                               disabled={!isReady}
                               onPress={() => {
                                 void triggerNativeHaptic('levelUp', hapticsOn);
+                                playNativeSfx('combo', soundOn, sfxVolume);
                                 onClaimChest(unit.id);
                                 setJustClaimedChestId(unit.id);
                                 setTimeout(() => setJustClaimedChestId(null), 1600);
@@ -1056,6 +1258,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                               pressScale={0.96}
                               onPress={() => {
                                 void triggerNativeHaptic('selection', hapticsOn);
+                                playNativeSfx('tap', soundOn, sfxVolume);
                                 setOpenPopoverLessonId((prev) =>
                                   prev === lesson.id ? null : lesson.id
                                 );
@@ -1147,11 +1350,10 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                           )}
                         </View>
 
-                        {/* Smooth GPU Enter/Exit Node Popover Bubble */}
-                        <AnimatedPresence
+                        {/* Smooth GPU Expand/Collapse Node Popover Bubble (zero layout jolt) */}
+                        <AnimatedNodePopover
                           visible={isPopoverOpen && !isLocked}
                           animationsEnabled={animOn}
-                          style={{ width: '100%', alignItems: 'center' }}
                         >
                           <View
                             style={[
@@ -1225,6 +1427,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                             <TactilePressable
                               onPress={() => {
                                 void triggerNativeHaptic('tap', hapticsOn);
+                                playNativeSfx('tap', soundOn, sfxVolume);
                                 setOpenPopoverLessonId(null);
                                 if (progress.hearts <= 0) {
                                   onOpenResourceShop('hearts_depleted');
@@ -1248,7 +1451,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                               </AppText>
                             </TactilePressable>
                           </View>
-                        </AnimatedPresence>
+                        </AnimatedNodePopover>
                       </View>
                     );
                   })}
@@ -1257,6 +1460,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
               </View>
             );
           })}
+        </Animated.View>
 
         {/* Continue to Next Section Card (Sections 1-3) */}
         {nextSection && (
@@ -1323,97 +1527,15 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.pickerScrollBody}
         >
-          {sections.map((sec) => {
-            const isSelected = sec.index === safeSectionIndex;
-            return (
-              <Pressable
-                key={sec.index}
-                onPress={() => handleSelectSection(sec.index)}
-                style={[
-                  styles.pickerItem,
-                  {
-                    backgroundColor: isSelected ? theme.surfaceElevated : theme.bg,
-                    borderColor: isSelected ? theme.accent : theme.border,
-                  },
-                ]}
-              >
-                <View style={styles.pickerItemTop}>
-                  <View style={styles.flexOne}>
-                    <View style={styles.sectionMetaRow}>
-                      <View
-                        style={[
-                          styles.sectionPill,
-                          { backgroundColor: isSelected ? theme.accent : theme.accentSoft },
-                        ]}
-                      >
-                        <AppText
-                          weight="extraBold"
-                          style={[
-                            styles.sectionPillText,
-                            { color: isSelected ? theme.onAccent : theme.accent },
-                          ]}
-                        >
-                          {strings.sectionLabel(sec.index + 1).toUpperCase()}
-                        </AppText>
-                      </View>
-                      <AppText
-                        weight="semiBold"
-                        tabular
-                        style={[styles.sectionUnitRange, { color: theme.textMuted }]}
-                      >
-                        {strings.sectionUnitRange(sec.startUnitIndex + 1, sec.endUnitIndex + 1)}
-                      </AppText>
-                      {sec.isCompleted && (
-                        <View style={[styles.statusBadge, { backgroundColor: theme.successBg }]}>
-                          <CheckIcon size={11} color={theme.success} />
-                          <AppText weight="bold" style={{ fontSize: 10, color: theme.success }}>
-                            {strings.sectionCompletedBadge}
-                          </AppText>
-                        </View>
-                      )}
-                      {sec.hasActiveLesson && !sec.isCompleted && (
-                        <View style={[styles.statusBadge, { backgroundColor: theme.accentSoft }]}>
-                          <AppText weight="bold" style={{ fontSize: 10, color: theme.accent }}>
-                            {strings.sectionActiveBadge}
-                          </AppText>
-                        </View>
-                      )}
-                    </View>
-                    <AppText weight="bold" style={{ fontSize: 14.5, color: theme.text, marginTop: 6 }}>
-                      {sec.title}
-                    </AppText>
-                    <AppText
-                      weight="regular"
-                      style={{ fontSize: 12, lineHeight: 17, color: theme.textMuted, marginTop: 2 }}
-                    >
-                      {sec.description}
-                    </AppText>
-                  </View>
-
-                  <View style={styles.starMetricRow}>
-                    <StarIcon size={13} color={theme.warning} filled />
-                    <AppText weight="bold" tabular style={{ fontSize: 12, color: theme.warning }}>
-                      {sec.earnedStars}/{sec.maxStars}
-                    </AppText>
-                  </View>
-                </View>
-
-                <View style={styles.pickerProgressRow}>
-                  <View style={[styles.pickerTrack, { backgroundColor: theme.surface }]}>
-                    <View
-                      style={[
-                        styles.sectionFill,
-                        { width: `${sec.percent}%`, backgroundColor: theme.accent },
-                      ]}
-                    />
-                  </View>
-                  <AppText weight="semiBold" tabular style={{ fontSize: 11, color: theme.textMuted }}>
-                    {sec.completedLessons}/{sec.totalLessons} ({sec.percent}%)
-                  </AppText>
-                </View>
-              </Pressable>
-            );
-          })}
+          {sections.map((sec) => (
+            <SectionPickerCard
+              key={sec.index}
+              sec={sec}
+              isSelected={sec.index === safeSectionIndex}
+              strings={strings}
+              onSelect={handleSelectSection}
+            />
+          ))}
         </ScrollView>
       </SlideUpSheet>
 
@@ -1423,6 +1545,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
         unitTitle={activeCheatSheet?.unitTitle}
         locale={locale}
         codeFontSizePx={codeFontSizePx}
+        animationsEnabled={animOn}
         onClose={() => setActiveCheatSheet(null)}
       />
     </View>

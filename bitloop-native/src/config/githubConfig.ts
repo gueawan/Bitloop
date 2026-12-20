@@ -30,6 +30,7 @@ export const GITHUB_CONFIG = {
   owner: GITHUB_REPO_OWNER,
   repo: GITHUB_REPO_NAME,
   firebaseLeagueBaseUrl: resolveFirebaseLeagueBaseUrl(),
+  latestReleaseApiUrl: `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`,
   releasesApiUrl: `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases?per_page=5`,
   rawReleasesFallbackUrl: `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/main/releases.json`,
   rawChangelogUrl: `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/main/CHANGELOG.md`,

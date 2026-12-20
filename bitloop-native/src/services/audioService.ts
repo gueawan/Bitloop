@@ -152,7 +152,7 @@ export async function playBittyVoice(
     try {
       await backend.setAudioModeAsync({
         playsInSilentMode: true,
-        interruptionMode: 'duckOthers',
+        interruptionMode: 'mixWithOthers',
         shouldPlayInBackground: false,
       });
     } catch {
@@ -175,6 +175,14 @@ export async function playBittyVoice(
     return false;
   }
 }
+
+export {
+  playNativeSfx,
+  preloadNativeSfx,
+  releaseNativeSfx,
+  resolveNativeSfxAsset,
+} from './sfxService';
+export type { NativeSfxKind } from './sfxService';
 
 export function resetAudioServiceForTests(): void {
   stopBittyVoice();

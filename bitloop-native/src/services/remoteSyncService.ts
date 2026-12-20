@@ -107,6 +107,80 @@ export function parseUpdateOfferFromAboutJson(
   };
 }
 
+export function parseUpdateOfferFromGitHubRelease(
+  raw: unknown,
+  currentVersion: string = APP_SEMVER,
+  locale: AppLocale = 'id'
+): UpdateOffer | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.draft === true || obj.prerelease === true) return null;
+
+  const tagRaw = typeof obj.tag_name === 'string' ? obj.tag_name.trim() : '';
+  if (!tagRaw || compareSemver(tagRaw, currentVersion) <= 0) return null;
+
+  const htmlUrl = typeof obj.html_url === 'string' ? obj.html_url.trim() : '';
+  const downloadUrl =
+    htmlUrl && /^https?:\/\//i.test(htmlUrl)
+      ? htmlUrl
+      : `${GITHUB_CONFIG.releasesWebUrl}/latest`;
+
+  const body = typeof obj.body === 'string' ? obj.body : '';
+  const highlights: string[] = [];
+  for (const rawLine of body.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    const bullet = trimmed.match(/^[-*+]\s+(.+)$/);
+    if (bullet) {
+      const cleaned = bullet[1]
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .trim();
+      if (cleaned) highlights.push(cleaned);
+    }
+    if (highlights.length >= 6) break;
+  }
+
+  return {
+    currentVersion: currentVersion.replace(/^v/i, ''),
+    latestVersion: tagRaw.replace(/^v/i, ''),
+    downloadUrl,
+    changelog:
+      highlights.length > 0
+        ? highlights
+        : [
+            locale === 'id'
+              ? 'Rilis baru tersedia di GitHub dengan peningkatan performa dan perbaikan bug.'
+              : 'A new release is available on GitHub with performance improvements and fixes.',
+          ],
+  };
+}
+
+export async function checkLatestGitHubReleaseOffer(options?: {
+  locale?: AppLocale;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  currentVersion?: string;
+}): Promise<UpdateOffer | null> {
+  const locale = options?.locale ?? 'id';
+  const timeoutMs = options?.timeoutMs ?? 2400;
+  try {
+    const res = await safeFetch(GITHUB_CONFIG.latestReleaseApiUrl, {
+      timeoutMs,
+      bustCache: false,
+      fetchImpl: options?.fetchImpl,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as unknown;
+    return parseUpdateOfferFromGitHubRelease(
+      data,
+      options?.currentVersion ?? APP_SEMVER,
+      locale
+    );
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Runs a unified parallel GitHub sync (`about.json`, `CHANGELOG.md`, `league.json`,
  * `redeem.json`, and semver update check) with clean offline AsyncStorage fallback.
@@ -124,7 +198,7 @@ export async function syncAllRemoteContent(options?: {
   const timeoutMs = options?.timeoutMs ?? GITHUB_CONFIG.requestTimeoutMs;
   const bustCache = options?.bustCache ?? false;
 
-  const [aboutRes, changelogRes, leaguesRes, redeemRes] = await Promise.all([
+  const [aboutRes, changelogRes, leaguesRes, redeemRes, ghReleaseOffer] = await Promise.all([
     (async (): Promise<{ data: RemoteAboutData | null; fetched: boolean }> => {
       try {
         const res = await safeFetch(GITHUB_CONFIG.aboutUrl, {
@@ -185,20 +259,34 @@ export async function syncAllRemoteContent(options?: {
       timeoutMs,
       fetchImpl: options?.fetchImpl,
     }),
+
+    checkLatestGitHubReleaseOffer({
+      locale,
+      timeoutMs: Math.min(timeoutMs, 2600),
+      fetchImpl: options?.fetchImpl,
+      currentVersion: options?.currentVersion ?? APP_SEMVER,
+    }),
   ]);
 
-  const updateOffer = parseUpdateOfferFromAboutJson(
+  const aboutOffer = parseUpdateOfferFromAboutJson(
     aboutRes.data,
     options?.currentVersion ?? APP_SEMVER,
     locale
   );
+  const updateOffer =
+    ghReleaseOffer && aboutOffer
+      ? compareSemver(ghReleaseOffer.latestVersion, aboutOffer.latestVersion) >= 0
+        ? ghReleaseOffer
+        : aboutOffer
+      : ghReleaseOffer ?? aboutOffer;
 
   return {
     syncedAny:
       aboutRes.fetched ||
       changelogRes.fetched ||
       leaguesRes.fetchedFromRemote ||
-      redeemRes.fetchedFromRemote,
+      redeemRes.fetchedFromRemote ||
+      Boolean(ghReleaseOffer),
     about: aboutRes.data,
     changelogMarkdown: changelogRes.text,
     leagues: leaguesRes.dataset,

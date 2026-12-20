@@ -65,7 +65,7 @@ interface ThemeRevealOverlayProps {
 }
 
 const MASK_BASE_DIAMETER = 96;
-const REVEAL_DURATION_MS = 360;
+const REVEAL_DURATION_MS = 320;
 const REVEAL_EASING = Easing.out(Easing.cubic);
 
 /**

@@ -102,7 +102,7 @@ export const AboutAwanSheet: React.FC<AboutAwanSheetProps> = React.memo(
           animationsEnabled={animationsEnabled}
           maxHeightRatio={0.85}
         >
-          {/* Header: {>_} logo + Bitloop v1.5.1 + Dibuat oleh Awan + X */}
+          {/* Header: {>_} logo + Bitloop v1.6.0 + Dibuat oleh Awan + X */}
           <View style={[styles.header, { borderBottomColor: theme.border }]}>
             <View style={styles.headerLeft}>
               <View

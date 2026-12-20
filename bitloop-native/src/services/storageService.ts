@@ -17,6 +17,7 @@ export const PROGRESS_STORAGE_KEY = 'bitloop_user_progress_v1';
 export const COURSE_OVERRIDES_KEY = 'bitloop_course_overrides_v1';
 export const ONBOARDING_COMPLETED_KEY = 'bitloop_onboarding_completed';
 export const TOUR_COMPLETED_KEY = 'bitloop_tour_completed';
+export const LAST_SEEN_CHANGELOG_VERSION_KEY = 'bitloop_last_seen_changelog_version_v1';
 
 const DEFAULT_DEBOUNCE_MS = 280;
 
@@ -146,6 +147,30 @@ export async function hasCompletedTour(store: KeyValueStore = defaultKvStore): P
 
 export async function markTourCompleted(store: KeyValueStore = defaultKvStore): Promise<void> {
   await store.setItem(TOUR_COMPLETED_KEY, 'true');
+}
+
+export async function getLastSeenChangelogVersion(
+  store: KeyValueStore = defaultKvStore
+): Promise<string | null> {
+  try {
+    const val = await store.getItem(LAST_SEEN_CHANGELOG_VERSION_KEY);
+    return val && val.trim() ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function markChangelogVersionSeen(
+  version: string,
+  store: KeyValueStore = defaultKvStore
+): Promise<void> {
+  const cleaned = version.trim().replace(/^v/i, '');
+  if (!cleaned) return;
+  try {
+    await store.setItem(LAST_SEEN_CHANGELOG_VERSION_KEY, cleaned);
+  } catch {
+    // Ignore storage write errors gracefully
+  }
 }
 
 /**

@@ -9,7 +9,11 @@ import {
   View,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { runOnJS } from 'react-native-reanimated';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 import { ThemeTransitionOrigin, useTheme } from '../context/ThemeContext';
 import { GITHUB_CONFIG } from '../config/githubConfig';
@@ -26,6 +30,7 @@ import {
 import {
   isBittyVoiceSupportedForLocale,
   playBittyVoice,
+  playNativeSfx,
   stopBittyVoice,
   triggerNativeHaptic,
 } from '../services/audioService';
@@ -105,70 +110,179 @@ const AlertSmallIcon: React.FC<{ size?: number; color: string }> = ({ size = 16,
 const REMINDER_PRESETS = ['07:00', '12:00', '19:00', '21:00'] as const;
 const DAILY_GOAL_OPTIONS: DailyGoalMinutes[] = [5, 10, 15];
 
+const THUMB_SIZE = 22;
+
 /**
- * Interactive tactile Volume SFX slider bar (0%-100%) with tap + horizontal drag.
+ * 60fps UI-thread Volume SFX slider (0%-100%):
+ * - Thumb & fill run strictly on the Reanimated UI thread (`pctSv` + `trackWidthSv`) with ZERO parent re-renders while dragging.
+ * - Uses `Gesture.Pan().activeOffsetX([-4, 4]).failOffsetY([-14, 14])` + tap-to-seek so it never fights the parent ScrollView.
+ * - Persists to AsyncStorage & plays a soft woody preview tick ONLY on drag end (`onFinalize`) or tap.
  */
-const VolumeSliderBar: React.FC<{
+const VolumeSliderSection: React.FC<{
   value: number;
   disabled: boolean;
-  onChange: (nextVal: number) => void;
-}> = React.memo(({ value, disabled, onChange }) => {
+  label: string;
+  mutedLabel: string;
+  hapticsEnabled: boolean;
+  onCommit: (nextVal: number) => void;
+}> = React.memo(({ value, disabled, label, mutedLabel, hapticsEnabled, onCommit }) => {
   const { theme } = useTheme();
-  const [trackWidth, setTrackWidth] = useState(240);
+  const clampedProp = Math.max(0, Math.min(100, Math.round(value)));
+  const [displayPct, setDisplayPct] = useState(clampedProp);
 
-  const commitFromX = (x: number) => {
-    if (disabled || trackWidth <= 0) return;
-    const ratio = Math.max(0, Math.min(1, x / trackWidth));
-    const stepped = Math.round((ratio * 100) / 5) * 5;
-    onChange(stepped);
-  };
+  const trackWidthSv = useSharedValue(240);
+  const pctSv = useSharedValue(clampedProp);
+  const isDraggingSv = useSharedValue(0);
+  const lastStepSv = useSharedValue(clampedProp);
+
+  useEffect(() => {
+    if (isDraggingSv.value === 0) {
+      pctSv.value = clampedProp;
+      lastStepSv.value = clampedProp;
+      setDisplayPct(clampedProp);
+    }
+  }, [clampedProp, pctSv, isDraggingSv, lastStepSv]);
+
+  const updateDraftLabel = useCallback((stepped: number) => {
+    setDisplayPct(stepped);
+  }, []);
+
+  const commitFinalValue = useCallback(
+    (stepped: number) => {
+      setDisplayPct(stepped);
+      onCommit(stepped);
+      void triggerNativeHaptic('selection', hapticsEnabled);
+      if (!disabled && stepped > 0) {
+        playNativeSfx('tap', true, stepped);
+      }
+    },
+    [onCommit, hapticsEnabled, disabled]
+  );
 
   const panGesture = Gesture.Pan()
     .enabled(!disabled)
+    .activeOffsetX([-4, 4])
+    .failOffsetY([-14, 14])
     .onBegin((e) => {
-      runOnJS(commitFromX)(e.x);
+      'worklet';
+      isDraggingSv.value = 1;
+      const w = trackWidthSv.value > 0 ? trackWidthSv.value : 240;
+      const ratio = Math.max(0, Math.min(1, e.x / w));
+      const pct = ratio * 100;
+      pctSv.value = pct;
+      const stepped = Math.round(pct / 5) * 5;
+      if (stepped !== lastStepSv.value) {
+        lastStepSv.value = stepped;
+        runOnJS(updateDraftLabel)(stepped);
+      }
     })
     .onUpdate((e) => {
-      runOnJS(commitFromX)(e.x);
+      'worklet';
+      const w = trackWidthSv.value > 0 ? trackWidthSv.value : 240;
+      const ratio = Math.max(0, Math.min(1, e.x / w));
+      const pct = ratio * 100;
+      pctSv.value = pct;
+      const stepped = Math.round(pct / 5) * 5;
+      if (stepped !== lastStepSv.value) {
+        lastStepSv.value = stepped;
+        runOnJS(updateDraftLabel)(stepped);
+      }
+    })
+    .onFinalize(() => {
+      'worklet';
+      isDraggingSv.value = 0;
+      const stepped = Math.max(0, Math.min(100, Math.round(pctSv.value / 5) * 5));
+      pctSv.value = stepped;
+      lastStepSv.value = stepped;
+      runOnJS(commitFinalValue)(stepped);
     });
 
-  const handleLayout = (e: LayoutChangeEvent) => {
-    const w = e.nativeEvent.layout.width;
-    if (w > 0) setTrackWidth(w);
-  };
+  const tapGesture = Gesture.Tap()
+    .enabled(!disabled)
+    .onEnd((e, success) => {
+      'worklet';
+      if (!success) return;
+      const w = trackWidthSv.value > 0 ? trackWidthSv.value : 240;
+      const ratio = Math.max(0, Math.min(1, e.x / w));
+      const stepped = Math.max(0, Math.min(100, Math.round((ratio * 100) / 5) * 5));
+      pctSv.value = stepped;
+      lastStepSv.value = stepped;
+      runOnJS(commitFinalValue)(stepped);
+    });
 
-  const pct = Math.max(0, Math.min(100, value));
-  const thumbLeft = Math.max(0, Math.min(trackWidth - 22, (pct / 100) * (trackWidth - 22)));
+  const combinedGesture = Gesture.Race(panGesture, tapGesture);
+
+  const handleLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const w = e.nativeEvent.layout.width;
+      if (w > 0) {
+        trackWidthSv.value = w;
+      }
+    },
+    [trackWidthSv]
+  );
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: (pctSv.value / 100) * trackWidthSv.value,
+  }));
+
+  const thumbStyle = useAnimatedStyle(() => {
+    const travel = Math.max(0, trackWidthSv.value - THUMB_SIZE);
+    const tx = (pctSv.value / 100) * travel;
+    return {
+      transform: [
+        { translateX: tx },
+        { scale: isDraggingSv.value === 1 ? 1.12 : 1 },
+      ],
+    };
+  });
 
   return (
-    <GestureDetector gesture={panGesture}>
-      <Pressable
-        onLayout={handleLayout}
-        disabled={disabled}
-        onPress={(e) => commitFromX(e.nativeEvent.locationX)}
-        style={[styles.sliderTouchArea, { opacity: disabled ? 0.45 : 1 }]}
-      >
-        <View style={[styles.sliderTrack, { backgroundColor: theme.border }]}>
-          <View
+    <View>
+      <View style={styles.rowBetween}>
+        <AppText weight="semiBold" style={{ fontSize: 12, color: theme.text }}>
+          {label}
+        </AppText>
+        <AppText
+          weight="bold"
+          tabular
+          style={{
+            fontSize: 12,
+            color: !disabled && displayPct > 0 ? theme.accent : theme.textMuted,
+          }}
+        >
+          {displayPct === 0 ? `0% (${mutedLabel})` : `${displayPct}%`}
+        </AppText>
+      </View>
+
+      <GestureDetector gesture={combinedGesture}>
+        <View
+          onLayout={handleLayout}
+          style={[styles.sliderTouchArea, { opacity: disabled ? 0.45 : 1 }]}
+        >
+          <View style={[styles.sliderTrack, { backgroundColor: theme.border }]}>
+            <Animated.View
+              style={[
+                styles.sliderFill,
+                { backgroundColor: theme.accent },
+                fillStyle,
+              ]}
+            />
+          </View>
+          <Animated.View
+            pointerEvents="none"
             style={[
-              styles.sliderFill,
-              { width: `${pct}%`, backgroundColor: theme.accent },
+              styles.sliderThumb,
+              {
+                backgroundColor: theme.accent,
+                borderColor: theme.surface,
+              },
+              thumbStyle,
             ]}
           />
         </View>
-        <View
-          pointerEvents="none"
-          style={[
-            styles.sliderThumb,
-            {
-              left: thumbLeft,
-              backgroundColor: theme.accent,
-              borderColor: theme.surface,
-            },
-          ]}
-        />
-      </Pressable>
-    </GestureDetector>
+      </GestureDetector>
+    </View>
   );
 });
 
@@ -789,6 +903,9 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                 onValueChange={(val) => {
                   void triggerNativeHaptic('selection', hapticsOn);
                   onUpdateSettings({ soundEnabled: val });
+                  if (val) {
+                    playNativeSfx('tap', true, settings.sfxVolume ?? 70);
+                  }
                 }}
                 accessibilityLabel={strings.soundEffects}
               />
@@ -796,36 +913,17 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
 
             <View style={[styles.innerDivider, { backgroundColor: theme.border }]} />
 
-            {/* Volume SFX Slider */}
-            <View>
-              <View style={styles.rowBetween}>
-                <AppText weight="semiBold" style={{ fontSize: 12, color: theme.text }}>
-                  {strings.sfxVolumeLabel}
-                </AppText>
-                <AppText
-                  weight="bold"
-                  tabular
-                  style={{
-                    fontSize: 12,
-                    color:
-                      settings.soundEnabled && settings.sfxVolume > 0
-                        ? theme.accent
-                        : theme.textMuted,
-                  }}
-                >
-                  {settings.sfxVolume === 0
-                    ? `0% (${strings.sfxVolumeMuted})`
-                    : `${settings.sfxVolume}%`}
-                </AppText>
-              </View>
-              <VolumeSliderBar
-                value={settings.sfxVolume ?? 70}
-                disabled={!settings.soundEnabled}
-                onChange={(nextVol) => {
-                  onUpdateSettings({ sfxVolume: nextVol });
-                }}
-              />
-            </View>
+            {/* 60fps UI-Thread Volume SFX Slider */}
+            <VolumeSliderSection
+              value={settings.sfxVolume ?? 70}
+              disabled={!settings.soundEnabled}
+              label={strings.sfxVolumeLabel}
+              mutedLabel={strings.sfxVolumeMuted}
+              hapticsEnabled={hapticsOn}
+              onCommit={(nextVol) => {
+                onUpdateSettings({ sfxVolume: nextVol });
+              }}
+            />
 
             <View style={[styles.innerDivider, { backgroundColor: theme.border }]} />
 
@@ -1392,15 +1490,16 @@ const styles = StyleSheet.create({
   },
   sliderThumb: {
     position: 'absolute',
+    left: 0,
     width: 22,
     height: 22,
     borderRadius: 11,
     borderWidth: 2.5,
-    elevation: 3,
+    elevation: 1,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.16,
+    shadowRadius: 2,
   },
   personalityTile: {
     flex: 1,

@@ -405,6 +405,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     zIndex: 20,
     elevation: 0,
+    transform: [{ translateY: 0 }],
   },
   tabSlotWrapper: {
     flex: 1,

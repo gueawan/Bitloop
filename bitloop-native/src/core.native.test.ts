@@ -32,9 +32,12 @@ import { redeemCode } from './services/redeemService';
 import {
   exportProgressBackupJson,
   flushPendingProgressSave,
+  getLastSeenChangelogVersion,
   importProgressBackupJson,
   loadUserProgress,
+  markChangelogVersionSeen,
   saveUserProgressDebounced,
+  wipeAllAppData,
 } from './services/storageService';
 import { createMemoryKeyValueStore } from './services/kvStore';
 import {
@@ -42,8 +45,12 @@ import {
   isBittyVoiceSupportedForLocale,
   NativeAudioBackend,
   playBittyVoice,
+  playNativeSfx,
+  preloadNativeSfx,
+  releaseNativeSfx,
   resetAudioServiceForTests,
 } from './services/audioService';
+import { parseUpdateOfferFromGitHubRelease } from './services/remoteSyncService';
 import {
   BITTY_PERSONALITY_CLIP_IDS,
   BITTY_SHARED_CLIP_IDS,
@@ -393,4 +400,80 @@ test('native audioService enforces single-channel anti-overlap, Indonesian-only 
     }
   }
   assert.equal(mp3Count, 77);
+});
+
+test('v1.6.0 preloaded Duolingo SFX assets, GitHub Releases update parser & post-boot changelog version tracking work cleanly', async () => {
+  // 1. Verify all 5 bundled WAV SFX files exist
+  const sfxRoot = path.resolve(process.cwd(), 'assets/audio/sfx');
+  for (const fname of [
+    'sfx_tap.wav',
+    'sfx_correct.wav',
+    'sfx_combo.wav',
+    'sfx_wrong.wav',
+    'sfx_level_complete.wav',
+  ]) {
+    const full = path.join(sfxRoot, fname);
+    assert.equal(fs.existsSync(full), true, `missing ${fname}`);
+    assert.ok(fs.statSync(full).size > 1000, `${fname} should be non-empty WAV`);
+  }
+
+  // 2. Preload & play SFX with mute/volume enforcement
+  releaseNativeSfx();
+  let created = 0;
+  let seeks = 0;
+  let plays = 0;
+  let lastVol = -1;
+  const fakeSfxBackend: NativeAudioBackend = {
+    createPlayer: () => {
+      created += 1;
+      return {
+        volume: 1,
+        play: () => {
+          plays += 1;
+        },
+        pause: () => {},
+        seekTo: () => {
+          seeks += 1;
+        },
+        remove: () => {},
+      };
+    },
+  };
+  await preloadNativeSfx({ backend: fakeSfxBackend, assetResolver: () => 501 });
+  assert.equal(created, 5, 'all 5 SFX players must preload on startup');
+
+  assert.equal(playNativeSfx('tap', false, 70), false, 'muted SFX must not play');
+  assert.equal(playNativeSfx('tap', true, 0), false, '0% volume SFX must not play');
+  assert.equal(playNativeSfx('correct', true, 70), true);
+  assert.equal(seeks, 1);
+  assert.equal(plays, 1);
+  lastVol = computeNativeAudioVolume(70);
+  assert.ok(lastVol > 0.8);
+  releaseNativeSfx();
+
+  // 3. GitHub Releases update offer parser
+  assert.equal(
+    parseUpdateOfferFromGitHubRelease({ tag_name: 'v1.6.0', html_url: 'https://github.com/gueawan/Bitloop/releases/tag/v1.6.0' }, '1.6.0', 'id'),
+    null
+  );
+  const offer = parseUpdateOfferFromGitHubRelease(
+    {
+      tag_name: 'v1.7.0',
+      html_url: 'https://github.com/gueawan/Bitloop/releases/tag/v1.7.0',
+      body: '- Fitur baru A\n- Perbaikan bug B',
+    },
+    '1.6.0',
+    'id'
+  );
+  assert.ok(offer);
+  assert.equal(offer.latestVersion, '1.7.0');
+  assert.equal(offer.changelog.length, 2);
+
+  // 4. Post-boot changelog seen version persistence & wipe reset
+  const store = createMemoryKeyValueStore();
+  assert.equal(await getLastSeenChangelogVersion(store), null);
+  await markChangelogVersionSeen('v1.6.0', store);
+  assert.equal(await getLastSeenChangelogVersion(store), '1.6.0');
+  await wipeAllAppData(store);
+  assert.equal(await getLastSeenChangelogVersion(store), null);
 });

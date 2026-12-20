@@ -158,16 +158,18 @@ export function evaluateFolderFlightFrame(
     scaleY = sy + (1 - sy) * scaleProgress;
   }
 
-  const panelOpacity = smoothstepWorklet(0.0, 0.05, u);
+  // Keep the paper card 100% solid across the entire shrink/expand flight right up to the folder mouth
+  // (u <= 0.03) so there is zero awkward mid-flight fade-in or fade-out.
+  const panelOpacity = u <= 0.03 ? clampWorklet(u / 0.03, 0, 1) : 1;
 
   let contentOpacity: number;
   let paperOpacity: number;
   if (isClosing) {
-    // Content completely gone by u = 0.55 so ONLY a clean blank paper sheet shrinks into the folder
-    contentOpacity = smoothstepWorklet(0.55, 0.88, u);
-    paperOpacity = 1 - smoothstepWorklet(0.48, 0.82, u);
+    // Content completely gone by u = 0.56 so ONLY a crisp solid blank paper sheet shrinks into the folder
+    contentOpacity = smoothstepWorklet(0.56, 0.88, u);
+    paperOpacity = 1 - smoothstepWorklet(0.5, 0.82, u);
   } else {
-    // Blank paper emerges first; content smoothly reveals only after u >= 0.36
+    // Solid blank paper emerges first; content smoothly reveals only after u >= 0.36
     contentOpacity = smoothstepWorklet(0.36, 0.7, u);
     paperOpacity = 1 - smoothstepWorklet(0.3, 0.62, u);
   }

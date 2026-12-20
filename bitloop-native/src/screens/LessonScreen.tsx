@@ -29,6 +29,7 @@ import { Course, Lesson, Unit, UserProgress } from '../models/types';
 import {
   isBittyVoiceSupportedForLocale,
   playBittyVoice,
+  playNativeSfx,
   stopBittyVoice,
   triggerNativeHaptic,
 } from '../services/audioService';
@@ -80,6 +81,120 @@ interface LessonScreenProps {
   onExit: () => void;
 }
 
+/**
+ * Duolingo-style spring pop for placed word-bank chips (`scale: 0.85 -> 1.04 -> 1`, `translateY: 10 -> 0`).
+ */
+const PopPlacedChip: React.FC<{
+  animationsEnabled: boolean;
+  children: React.ReactNode;
+}> = React.memo(({ animationsEnabled, children }) => {
+  const scale = useSharedValue(animationsEnabled ? 0.85 : 1);
+  const translateY = useSharedValue(animationsEnabled ? 10 : 0);
+  const opacity = useSharedValue(animationsEnabled ? 0 : 1);
+
+  useEffect(() => {
+    if (!animationsEnabled) {
+      scale.value = 1;
+      translateY.value = 0;
+      opacity.value = 1;
+      return;
+    }
+    opacity.value = withTiming(1, { duration: 120, easing: Easing.out(Easing.quad) });
+    translateY.value = withTiming(0, { duration: 190, easing: Easing.out(Easing.cubic) });
+    scale.value = withSequence(
+      withTiming(1.04, { duration: 130, easing: Easing.out(Easing.cubic) }),
+      withSpring(1, { damping: 14, stiffness: 320 })
+    );
+  }, [animationsEnabled, scale, translateY, opacity]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View
+      layout={animationsEnabled ? LinearTransition.duration(170) : undefined}
+      style={style}
+    >
+      {children}
+    </Animated.View>
+  );
+});
+
+/**
+ * Smoothly dims/recesses a word-bank slot when placed and bounces it back when returned.
+ */
+const AnimatedBankSlot: React.FC<{
+  used: boolean;
+  animationsEnabled: boolean;
+  children: React.ReactNode;
+}> = React.memo(({ used, animationsEnabled, children }) => {
+  const scale = useSharedValue(1);
+  const opacity = useSharedValue(used ? 0.48 : 1);
+  const prevUsedRef = useRef(used);
+
+  useEffect(() => {
+    const wasUsed = prevUsedRef.current;
+    prevUsedRef.current = used;
+
+    if (!animationsEnabled) {
+      scale.value = 1;
+      opacity.value = used ? 0.48 : 1;
+      return;
+    }
+    if (used) {
+      opacity.value = withTiming(0.48, { duration: 150, easing: Easing.out(Easing.quad) });
+      scale.value = withTiming(0.95, { duration: 150, easing: Easing.out(Easing.quad) });
+    } else if (wasUsed) {
+      opacity.value = withTiming(1, { duration: 160, easing: Easing.out(Easing.quad) });
+      scale.value = withSequence(
+        withTiming(1.04, { duration: 120, easing: Easing.out(Easing.cubic) }),
+        withSpring(1, { damping: 14, stiffness: 300 })
+      );
+    } else {
+      opacity.value = 1;
+      scale.value = 1;
+    }
+  }, [used, animationsEnabled, scale, opacity]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+  }));
+
+  return <Animated.View style={animStyle}>{children}</Animated.View>;
+});
+
+/**
+ * Subtle spring confirmation pop when an option/bug-line/tile becomes selected.
+ */
+const AnimatedSelectPop: React.FC<{
+  selected: boolean;
+  animationsEnabled: boolean;
+  children: React.ReactNode;
+}> = React.memo(({ selected, animationsEnabled, children }) => {
+  const scale = useSharedValue(1);
+  const prevRef = useRef(selected);
+
+  useEffect(() => {
+    const was = prevRef.current;
+    prevRef.current = selected;
+    if (selected && !was && animationsEnabled) {
+      scale.value = withSequence(
+        withTiming(1.018, { duration: 95, easing: Easing.out(Easing.cubic) }),
+        withSpring(1, { damping: 14, stiffness: 320 })
+      );
+    }
+  }, [selected, animationsEnabled, scale]);
+
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return <Animated.View style={style}>{children}</Animated.View>;
+});
+
 export const LessonScreen: React.FC<LessonScreenProps> = ({
   lesson,
   progress,
@@ -94,11 +209,13 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
   const strings = useMemo(() => getStrings(locale), [locale]);
   const personality = progress.settings.bittyPersonality ?? 'normal';
   const hapticsOn = progress.settings.hapticsEnabled;
+  const soundOn = progress.settings.soundEnabled;
   const animOn = progress.settings.animationsEnabled;
   const sfxVolume = progress.settings.sfxVolume ?? 70;
   const voiceOn =
     (progress.settings.bittyVoiceEnabled ?? true) && isBittyVoiceSupportedForLocale(locale);
   const codeFontSize = resolveCodeFontNumericSize(progress.settings.codeFontSize);
+  const codeLineHeight = Math.round(codeFontSize * 1.48);
   const learnerName = progress.profile.displayName || 'Coder';
 
   const totalParts = useMemo(() => getLessonTotalParts(lesson), [lesson]);
@@ -131,6 +248,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [selectedBugLine, setSelectedBugLine] = useState<number | null>(null);
   const [typedCode, setTypedCode] = useState('');
+  const [typeCodeFocused, setTypeCodeFocused] = useState(false);
   const [selectedMultiIds, setSelectedMultiIds] = useState<string[]>([]);
   const [selectedBool, setSelectedBool] = useState<boolean | null>(null);
 
@@ -172,7 +290,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
       withTiming(-6, { duration: 48 }),
       withTiming(6, { duration: 48 }),
       withTiming(-4, { duration: 46 }),
-      withTiming(3, { duration: 44 }),
+      withTiming(4, { duration: 44 }),
       withTiming(0, { duration: 42 })
     );
   }, [animOn, shakeX]);
@@ -285,6 +403,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     const outcome = requestHintProgression(hintStage, progress.clues);
     if (!outcome.allowed) {
       void triggerNativeHaptic('wrong', hapticsOn);
+      playNativeSfx('wrong', soundOn, sfxVolume);
       triggerShake();
       setHintNotice(
         outcome.reason === 'out_of_clues'
@@ -297,6 +416,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     }
 
     void triggerNativeHaptic('selection', hapticsOn);
+    playNativeSfx('tap', soundOn, sfxVolume);
     usedAnyClueRef.current = true;
     onConsumeClue();
     setHintStage(outcome.nextStage);
@@ -326,12 +446,14 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
 
     if (selectedLeftId === rightPairId) {
       void triggerNativeHaptic('correct', hapticsOn);
+      playNativeSfx('correct', soundOn, sfxVolume);
       triggerCorrectPulse();
       setMatchedPairIds((prev) => [...prev, rightPairId]);
       setSelectedLeftId(null);
       setWrongPairFlash(false);
     } else {
       void triggerNativeHaptic('wrong', hapticsOn);
+      playNativeSfx('wrong', soundOn, sfxVolume);
       triggerShake();
       setWrongPairFlash(true);
       setSelectedLeftId(null);
@@ -409,6 +531,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
           }`
         );
         void triggerNativeHaptic('levelUp', hapticsOn);
+        playNativeSfx('combo', soundOn, sfxVolume);
         if (voiceOn) {
           void playBittyVoice('lesson_combo', {
             locale,
@@ -420,6 +543,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
       } else {
         setComboNotice(null);
         void triggerNativeHaptic('correct', hapticsOn);
+        playNativeSfx('correct', soundOn, sfxVolume);
         if (voiceOn) {
           void playBittyVoice('lesson_correct', {
             locale,
@@ -433,6 +557,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
       setComboNotice(null);
       triggerShake();
       void triggerNativeHaptic('wrong', hapticsOn);
+      playNativeSfx('wrong', soundOn, sfxVolume);
       const nextHearts = computeHeartsAfterAnswer(progress.hearts, false, isRefillMode);
       if (nextHearts !== progress.hearts) {
         onUpdateHearts(nextHearts);
@@ -472,6 +597,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     }
 
     if (questionIndex + 1 < totalQuestions) {
+      playNativeSfx('tap', soundOn, sfxVolume);
       setQuestionIndex((i) => i + 1);
       resetForNextQuestion();
       return;
@@ -491,6 +617,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     const completedWholeLesson = alreadyCompleted || activePartNumber >= totalParts;
 
     void triggerNativeHaptic('levelUp', hapticsOn);
+    playNativeSfx('levelComplete', soundOn, sfxVolume);
 
     if (voiceOn) {
       const victoryClip = isRefillMode
@@ -818,15 +945,13 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                   ) : (
                     <View style={styles.chipsWrap}>
                       {placedIndices.map((blockIdx) => (
-                        <Animated.View
-                          key={`placed-${blockIdx}`}
-                          entering={animOn ? ZoomIn.duration(160) : undefined}
-                          layout={animOn ? LinearTransition.duration(180) : undefined}
-                        >
+                        <PopPlacedChip key={`placed-${blockIdx}`} animationsEnabled={animOn}>
                           <TactilePressable
+                            pressScale={0.95}
                             disabled={Boolean(feedback?.open)}
                             onPress={() => {
                               void triggerNativeHaptic('selection', hapticsOn);
+                              playNativeSfx('tap', soundOn, sfxVolume);
                               setPlacedIndices((prev) => prev.filter((i) => i !== blockIdx));
                             }}
                             style={[
@@ -841,12 +966,12 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                             <AppText
                               mono
                               weight="semiBold"
-                              style={{ color: theme.onAccent, fontSize: codeFontSize }}
+                              style={{ color: theme.onAccent, fontSize: codeFontSize, lineHeight: codeLineHeight }}
                             >
                               {currentQuestion.blocks[blockIdx]}
                             </AppText>
                           </TactilePressable>
-                        </Animated.View>
+                        </PopPlacedChip>
                       ))}
                     </View>
                   )}
@@ -856,35 +981,39 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                   {currentQuestion.blocks.map((block, idx) => {
                     const used = placedIndices.includes(idx);
                     return (
-                      <TactilePressable
-                        key={`bank-${idx}`}
-                        disabled={used || Boolean(feedback?.open)}
-                        onPress={() => {
-                          void triggerNativeHaptic('tap', hapticsOn);
-                          setPlacedIndices((prev) => [...prev, idx]);
-                        }}
-                        style={[
-                          styles.codeChip,
-                          {
-                            backgroundColor: used ? theme.codeBg : theme.surface,
-                            borderColor: used ? theme.border : theme.accent,
-                            borderBottomColor: used ? theme.border : theme.accentDepth,
-                            borderBottomWidth: used ? 1 : 3,
-                            borderStyle: used ? 'dashed' : 'solid',
-                          },
-                        ]}
-                      >
-                        <AppText
-                          mono
-                          weight="semiBold"
-                          style={{
-                            color: used ? 'transparent' : theme.text,
-                            fontSize: codeFontSize,
+                      <AnimatedBankSlot key={`bank-${idx}`} used={used} animationsEnabled={animOn}>
+                        <TactilePressable
+                          pressScale={0.95}
+                          disabled={used || Boolean(feedback?.open)}
+                          onPress={() => {
+                            void triggerNativeHaptic('tap', hapticsOn);
+                            playNativeSfx('tap', soundOn, sfxVolume);
+                            setPlacedIndices((prev) => [...prev, idx]);
                           }}
+                          style={[
+                            styles.codeChip,
+                            {
+                              backgroundColor: used ? theme.codeBg : theme.surface,
+                              borderColor: used ? theme.border : theme.accent,
+                              borderBottomColor: used ? theme.border : theme.accentDepth,
+                              borderBottomWidth: used ? 1 : 3,
+                              borderStyle: used ? 'dashed' : 'solid',
+                            },
+                          ]}
                         >
-                          {block}
-                        </AppText>
-                      </TactilePressable>
+                          <AppText
+                            mono
+                            weight="semiBold"
+                            style={{
+                              color: used ? 'transparent' : theme.text,
+                              fontSize: codeFontSize,
+                              lineHeight: codeLineHeight,
+                            }}
+                          >
+                            {block}
+                          </AppText>
+                        </TactilePressable>
+                      </AnimatedBankSlot>
                     );
                   })}
                 </View>
@@ -900,9 +1029,9 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                     { backgroundColor: theme.codeBg, borderColor: theme.border },
                   ]}
                 >
-                  <AppText mono style={[styles.monoText, { color: theme.text, fontSize: codeFontSize }]}>
+                  <AppText mono style={[styles.monoText, { color: theme.text, fontSize: codeFontSize, lineHeight: codeLineHeight }]}>
                     {currentQuestion.codeBefore}
-                    <AppText mono weight="semiBold" style={{ color: theme.accent, fontSize: codeFontSize }}>
+                    <AppText mono weight="semiBold" style={{ color: theme.accent, fontSize: codeFontSize, lineHeight: codeLineHeight }}>
                       {selectedOption ?? ' ____ '}
                     </AppText>
                     {currentQuestion.codeAfter}
@@ -914,32 +1043,35 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                     const selected = selectedOption === opt;
                     const eliminated = stage2Assist?.eliminatedOptions?.includes(opt);
                     return (
-                      <TactilePressable
-                        key={opt}
-                        disabled={Boolean(feedback?.open) || Boolean(eliminated)}
-                        onPress={() => {
-                          void triggerNativeHaptic('selection', hapticsOn);
-                          setSelectedOption(opt);
-                        }}
-                        style={[
-                          styles.choiceCard,
-                          {
-                            backgroundColor: selected ? theme.accentSoft : theme.surface,
-                            borderColor: selected ? theme.accent : theme.border,
-                            borderBottomColor: selected ? theme.accentDepth : theme.border,
-                            borderBottomWidth: selected ? 3.5 : 2,
-                            opacity: eliminated ? 0.32 : 1,
-                          },
-                        ]}
-                      >
-                        <AppText
-                          mono
-                          weight="semiBold"
-                          style={[styles.monoText, { color: theme.text, fontSize: codeFontSize }]}
+                      <AnimatedSelectPop key={opt} selected={selected} animationsEnabled={animOn}>
+                        <TactilePressable
+                          pressScale={0.97}
+                          disabled={Boolean(feedback?.open) || Boolean(eliminated)}
+                          onPress={() => {
+                            void triggerNativeHaptic('selection', hapticsOn);
+                            playNativeSfx('tap', soundOn, sfxVolume);
+                            setSelectedOption(opt);
+                          }}
+                          style={[
+                            styles.choiceCard,
+                            {
+                              backgroundColor: selected ? theme.accentSoft : theme.surface,
+                              borderColor: selected ? theme.accent : theme.border,
+                              borderBottomColor: selected ? theme.accentDepth : theme.border,
+                              borderBottomWidth: selected ? 3.5 : 2,
+                              opacity: eliminated ? 0.32 : 1,
+                            },
+                          ]}
                         >
-                          {opt}
-                        </AppText>
-                      </TactilePressable>
+                          <AppText
+                            mono
+                            weight="semiBold"
+                            style={[styles.monoText, { color: theme.text, fontSize: codeFontSize, lineHeight: codeLineHeight }]}
+                          >
+                            {opt}
+                          </AppText>
+                        </TactilePressable>
+                      </AnimatedSelectPop>
                     );
                   })}
                 </View>
@@ -953,34 +1085,37 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                   const selected = selectedBugLine === idx;
                   const eliminated = stage2Assist?.eliminatedLineIndices?.includes(idx);
                   return (
-                    <TactilePressable
-                      key={`line-${idx}`}
-                      disabled={Boolean(feedback?.open) || Boolean(eliminated)}
-                      onPress={() => {
-                        void triggerNativeHaptic('selection', hapticsOn);
-                        setSelectedBugLine(idx);
-                      }}
-                      style={[
-                        styles.bugLineRow,
-                        {
-                          backgroundColor: selected ? theme.accentSoft : theme.codeBg,
-                          borderColor: selected ? theme.accent : theme.border,
-                          borderBottomColor: selected ? theme.accentDepth : theme.border,
-                          borderBottomWidth: selected ? 3 : 1.5,
-                          opacity: eliminated ? 0.32 : 1,
-                        },
-                      ]}
-                    >
-                      <AppText mono weight="semiBold" tabular style={[styles.lineNum, { color: theme.textMuted }]}>
-                        {String(idx + 1).padStart(2, '0')}
-                      </AppText>
-                      <AppText
-                        mono
-                        style={[styles.monoText, styles.flexOne, { color: theme.text, fontSize: codeFontSize }]}
+                    <AnimatedSelectPop key={`line-${idx}`} selected={selected} animationsEnabled={animOn}>
+                      <TactilePressable
+                        pressScale={0.97}
+                        disabled={Boolean(feedback?.open) || Boolean(eliminated)}
+                        onPress={() => {
+                          void triggerNativeHaptic('selection', hapticsOn);
+                          playNativeSfx('tap', soundOn, sfxVolume);
+                          setSelectedBugLine(idx);
+                        }}
+                        style={[
+                          styles.bugLineRow,
+                          {
+                            backgroundColor: selected ? theme.accentSoft : theme.codeBg,
+                            borderColor: selected ? theme.accent : theme.border,
+                            borderBottomColor: selected ? theme.accentDepth : theme.border,
+                            borderBottomWidth: selected ? 3 : 1.5,
+                            opacity: eliminated ? 0.32 : 1,
+                          },
+                        ]}
                       >
-                        {line}
-                      </AppText>
-                    </TactilePressable>
+                        <AppText mono weight="semiBold" tabular style={[styles.lineNum, { color: theme.textMuted, fontSize: Math.max(11, codeFontSize - 2) }]}>
+                          {String(idx + 1).padStart(2, '0')}
+                        </AppText>
+                        <AppText
+                          mono
+                          style={[styles.monoText, styles.flexOne, { color: theme.text, fontSize: codeFontSize, lineHeight: codeLineHeight }]}
+                        >
+                          {line}
+                        </AppText>
+                      </TactilePressable>
+                    </AnimatedSelectPop>
                   );
                 })}
               </View>
@@ -1003,39 +1138,42 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                       const active = selectedLeftId === pair.id;
                       const hinted = stage2Assist?.highlightedPairId === pair.id;
                       return (
-                        <TactilePressable
-                          key={`L-${pair.id}`}
-                          disabled={matched || Boolean(feedback?.open)}
-                          onPress={() => {
-                            void triggerNativeHaptic('selection', hapticsOn);
-                            setSelectedLeftId(pair.id);
-                          }}
-                          style={[
-                            styles.matchTile,
-                            {
-                              backgroundColor: matched
-                                ? theme.successBg
-                                : active
-                                ? theme.accentSoft
-                                : hinted
-                                ? theme.warningBg
-                                : theme.surface,
-                              borderColor: matched
-                                ? theme.successBorder
-                                : active
-                                ? theme.accent
-                                : hinted
-                                ? theme.warningBorder
-                                : theme.border,
-                              borderBottomWidth: matched ? 1.5 : 3,
-                              opacity: matched ? 0.55 : 1,
-                            },
-                          ]}
-                        >
-                          <AppText mono weight="semiBold" style={[styles.monoText, { color: theme.text, fontSize: 13 }]}>
-                            {pair.left}
-                          </AppText>
-                        </TactilePressable>
+                        <AnimatedSelectPop key={`L-${pair.id}`} selected={active} animationsEnabled={animOn}>
+                          <TactilePressable
+                            pressScale={0.97}
+                            disabled={matched || Boolean(feedback?.open)}
+                            onPress={() => {
+                              void triggerNativeHaptic('selection', hapticsOn);
+                              playNativeSfx('tap', soundOn, sfxVolume);
+                              setSelectedLeftId(pair.id);
+                            }}
+                            style={[
+                              styles.matchTile,
+                              {
+                                backgroundColor: matched
+                                  ? theme.successBg
+                                  : active
+                                  ? theme.accentSoft
+                                  : hinted
+                                  ? theme.warningBg
+                                  : theme.surface,
+                                borderColor: matched
+                                  ? theme.successBorder
+                                  : active
+                                  ? theme.accent
+                                  : hinted
+                                  ? theme.warningBorder
+                                  : theme.border,
+                                borderBottomWidth: matched ? 1.5 : 3,
+                                opacity: matched ? 0.55 : 1,
+                              },
+                            ]}
+                          >
+                            <AppText mono weight="semiBold" style={[styles.monoText, { color: theme.text, fontSize: codeFontSize, lineHeight: codeLineHeight }]}>
+                              {pair.left}
+                            </AppText>
+                          </TactilePressable>
+                        </AnimatedSelectPop>
                       );
                     })}
                   </View>
@@ -1089,49 +1227,65 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                     ]}
                   >
                     {currentQuestion.codePrefix ? (
-                      <AppText mono style={[styles.monoText, { color: theme.textMuted, fontSize: codeFontSize }]}>
+                      <AppText mono style={[styles.monoText, { color: theme.textMuted, fontSize: codeFontSize, lineHeight: codeLineHeight }]}>
                         {currentQuestion.codePrefix}
                       </AppText>
                     ) : null}
                     {currentQuestion.codeSuffix ? (
-                      <AppText mono style={[styles.monoText, { color: theme.textMuted, fontSize: codeFontSize }]}>
+                      <AppText mono style={[styles.monoText, { color: theme.textMuted, fontSize: codeFontSize, lineHeight: codeLineHeight }]}>
                         {currentQuestion.codeSuffix}
                       </AppText>
                     ) : null}
                   </View>
                 )}
 
-                <TextInput
-                  value={typedCode}
-                  onChangeText={setTypedCode}
-                  editable={!feedback?.open}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  placeholder={
-                    currentQuestion.placeholder ??
-                    (locale === 'id' ? 'Ketik kode di sini...' : 'Type code here...')
-                  }
-                  placeholderTextColor={theme.textMuted}
+                <View
                   style={[
-                    styles.codeInput,
-                    monoInputFont,
+                    styles.codeInputGlowWrap,
                     {
-                      backgroundColor: theme.codeBg,
-                      borderColor: typedCode ? theme.accent : theme.border,
-                      color: theme.text,
-                      fontSize: codeFontSize,
+                      borderColor: typeCodeFocused ? theme.accentSoft : 'transparent',
+                      backgroundColor: typeCodeFocused ? theme.accentSoft : 'transparent',
                     },
                   ]}
-                />
+                >
+                  <TextInput
+                    value={typedCode}
+                    onChangeText={setTypedCode}
+                    onFocus={() => setTypeCodeFocused(true)}
+                    onBlur={() => setTypeCodeFocused(false)}
+                    editable={!feedback?.open}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    placeholder={
+                      currentQuestion.placeholder ??
+                      (locale === 'id' ? 'Ketik kode di sini...' : 'Type code here...')
+                    }
+                    placeholderTextColor={theme.textMuted}
+                    style={[
+                      styles.codeInput,
+                      monoInputFont,
+                      {
+                        backgroundColor: theme.codeBg,
+                        borderColor: typeCodeFocused || typedCode ? theme.accent : theme.border,
+                        borderWidth: typeCodeFocused ? 2 : 1.5,
+                        color: theme.text,
+                        fontSize: codeFontSize,
+                        lineHeight: codeLineHeight,
+                      },
+                    ]}
+                  />
+                </View>
 
                 {currentQuestion.helperChips && currentQuestion.helperChips.length > 0 && (
                   <View style={styles.chipsWrap}>
                     {currentQuestion.helperChips.map((chip, idx) => (
                       <TactilePressable
                         key={`sym-${idx}`}
+                        pressScale={0.92}
                         disabled={Boolean(feedback?.open)}
                         onPress={() => {
                           void triggerNativeHaptic('tap', hapticsOn);
+                          playNativeSfx('tap', soundOn, sfxVolume);
                           setTypedCode((prev) => `${prev}${chip}`);
                         }}
                         style={[
@@ -1139,7 +1293,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                           { backgroundColor: theme.surface, borderColor: theme.border },
                         ]}
                       >
-                        <AppText mono weight="semiBold" style={[styles.monoText, { color: theme.accent, fontSize: 13 }]}>
+                        <AppText mono weight="semiBold" style={[styles.monoText, { color: theme.accent, fontSize: codeFontSize, lineHeight: codeLineHeight }]}>
                           {chip}
                         </AppText>
                       </TactilePressable>
@@ -1158,7 +1312,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                     { backgroundColor: theme.codeBg, borderColor: theme.border },
                   ]}
                 >
-                  <AppText mono style={[styles.monoText, { color: theme.text, fontSize: codeFontSize }]}>
+                  <AppText mono style={[styles.monoText, { color: theme.text, fontSize: codeFontSize, lineHeight: codeLineHeight }]}>
                     {currentQuestion.codeSnippet}
                   </AppText>
                 </View>
@@ -1167,32 +1321,35 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                     const selected = selectedOption === opt;
                     const eliminated = stage2Assist?.eliminatedOptions?.includes(opt);
                     return (
-                      <TactilePressable
-                        key={opt}
-                        disabled={Boolean(feedback?.open) || Boolean(eliminated)}
-                        onPress={() => {
-                          void triggerNativeHaptic('selection', hapticsOn);
-                          setSelectedOption(opt);
-                        }}
-                        style={[
-                          styles.choiceCard,
-                          {
-                            backgroundColor: selected ? theme.accentSoft : theme.surface,
-                            borderColor: selected ? theme.accent : theme.border,
-                            borderBottomColor: selected ? theme.accentDepth : theme.border,
-                            borderBottomWidth: selected ? 3.5 : 2,
-                            opacity: eliminated ? 0.32 : 1,
-                          },
-                        ]}
-                      >
-                        <AppText
-                          mono
-                          weight="semiBold"
-                          style={[styles.monoText, { color: theme.text, fontSize: codeFontSize }]}
+                      <AnimatedSelectPop key={opt} selected={selected} animationsEnabled={animOn}>
+                        <TactilePressable
+                          pressScale={0.97}
+                          disabled={Boolean(feedback?.open) || Boolean(eliminated)}
+                          onPress={() => {
+                            void triggerNativeHaptic('selection', hapticsOn);
+                            playNativeSfx('tap', soundOn, sfxVolume);
+                            setSelectedOption(opt);
+                          }}
+                          style={[
+                            styles.choiceCard,
+                            {
+                              backgroundColor: selected ? theme.accentSoft : theme.surface,
+                              borderColor: selected ? theme.accent : theme.border,
+                              borderBottomColor: selected ? theme.accentDepth : theme.border,
+                              borderBottomWidth: selected ? 3.5 : 2,
+                              opacity: eliminated ? 0.32 : 1,
+                            },
+                          ]}
                         >
-                          {opt}
-                        </AppText>
-                      </TactilePressable>
+                          <AppText
+                            mono
+                            weight="semiBold"
+                            style={[styles.monoText, { color: theme.text, fontSize: codeFontSize, lineHeight: codeLineHeight }]}
+                          >
+                            {opt}
+                          </AppText>
+                        </TactilePressable>
+                      </AnimatedSelectPop>
                     );
                   })}
                 </View>
@@ -1209,7 +1366,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                       { backgroundColor: theme.codeBg, borderColor: theme.border },
                     ]}
                   >
-                    <AppText mono style={[styles.monoText, { color: theme.text, fontSize: codeFontSize }]}>
+                    <AppText mono style={[styles.monoText, { color: theme.text, fontSize: codeFontSize, lineHeight: codeLineHeight }]}>
                       {currentQuestion.codeSnippet}
                     </AppText>
                   </View>
@@ -1219,17 +1376,19 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                     const selected = selectedMultiIds.includes(opt.id);
                     const hinted = stage2Assist?.highlightedOptionId === opt.id;
                     return (
-                      <TactilePressable
-                        key={opt.id}
-                        disabled={Boolean(feedback?.open)}
-                        onPress={() => {
-                          void triggerNativeHaptic('selection', hapticsOn);
-                          setSelectedMultiIds((prev) =>
-                            prev.includes(opt.id)
-                              ? prev.filter((id) => id !== opt.id)
-                              : [...prev, opt.id]
-                          );
-                        }}
+                      <AnimatedSelectPop key={opt.id} selected={selected} animationsEnabled={animOn}>
+                        <TactilePressable
+                          pressScale={0.97}
+                          disabled={Boolean(feedback?.open)}
+                          onPress={() => {
+                            void triggerNativeHaptic('selection', hapticsOn);
+                            playNativeSfx('tap', soundOn, sfxVolume);
+                            setSelectedMultiIds((prev) =>
+                              prev.includes(opt.id)
+                                ? prev.filter((id) => id !== opt.id)
+                                : [...prev, opt.id]
+                            );
+                          }}
                         style={[
                           styles.choiceCard,
                           styles.multiRow,
@@ -1264,6 +1423,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                           {opt.label[locale]}
                         </AppText>
                       </TactilePressable>
+                      </AnimatedSelectPop>
                     );
                   })}
                 </View>
@@ -1280,7 +1440,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                       { backgroundColor: theme.codeBg, borderColor: theme.border },
                     ]}
                   >
-                    <AppText mono style={[styles.monoText, { color: theme.text, fontSize: codeFontSize }]}>
+                    <AppText mono style={[styles.monoText, { color: theme.text, fontSize: codeFontSize, lineHeight: codeLineHeight }]}>
                       {currentQuestion.codeSnippet}
                     </AppText>
                   </View>
@@ -1303,28 +1463,32 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                     const selected = selectedBool === btn.val;
                     return (
                       <View key={String(btn.val)} style={styles.flexOne}>
-                        <TactilePressable
-                          disabled={Boolean(feedback?.open)}
-                          onPress={() => {
-                            void triggerNativeHaptic('selection', hapticsOn);
-                            setSelectedBool(btn.val);
-                          }}
-                          style={[
-                            styles.tfBtn,
-                            {
-                              backgroundColor: selected ? theme.accent : theme.surface,
-                              borderColor: selected ? theme.accentDepth : theme.border,
-                              borderBottomWidth: selected ? 3.5 : 2,
-                            },
-                          ]}
-                        >
-                          <AppText
-                            weight="extraBold"
-                            style={[styles.tfBtnText, { color: selected ? theme.onAccent : theme.text }]}
+                        <AnimatedSelectPop selected={selected} animationsEnabled={animOn}>
+                          <TactilePressable
+                            pressScale={0.97}
+                            disabled={Boolean(feedback?.open)}
+                            onPress={() => {
+                              void triggerNativeHaptic('selection', hapticsOn);
+                              playNativeSfx('tap', soundOn, sfxVolume);
+                              setSelectedBool(btn.val);
+                            }}
+                            style={[
+                              styles.tfBtn,
+                              {
+                                backgroundColor: selected ? theme.accent : theme.surface,
+                                borderColor: selected ? theme.accentDepth : theme.border,
+                                borderBottomWidth: selected ? 3.5 : 2,
+                              },
+                            ]}
                           >
-                            {btn.label}
-                          </AppText>
-                        </TactilePressable>
+                            <AppText
+                              weight="extraBold"
+                              style={[styles.tfBtnText, { color: selected ? theme.onAccent : theme.text }]}
+                            >
+                              {btn.label}
+                            </AppText>
+                          </TactilePressable>
+                        </AnimatedSelectPop>
                       </View>
                     );
                   })}
@@ -1386,7 +1550,18 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                 <AppText mono weight="semiBold" style={[styles.diagnosisLabel, { color: theme.error }]}>
                   {locale === 'id' ? 'PENYEBAB SALAH' : 'WHY IT WAS WRONG'}
                 </AppText>
-                <AppText weight="medium" style={[styles.diagnosisBody, { color: theme.text }]}>
+                <AppText
+                  mono
+                  weight="medium"
+                  style={[
+                    styles.diagnosisBody,
+                    {
+                      color: theme.text,
+                      fontSize: Math.max(12, codeFontSize - 1),
+                      lineHeight: Math.round(Math.max(12, codeFontSize - 1) * 1.48),
+                    },
+                  ]}
+                >
                   {feedback.diagnosis}
                 </AppText>
               </View>
@@ -1544,11 +1719,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   matchRightText: { fontSize: 12.5, lineHeight: 17 },
+  codeInputGlowWrap: {
+    borderRadius: 17,
+    borderWidth: 2,
+    padding: 2,
+  },
   codeInput: {
     minHeight: 52,
     borderRadius: 14,
     borderWidth: 1.5,
     paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   symbolChip: {
     minWidth: 42,

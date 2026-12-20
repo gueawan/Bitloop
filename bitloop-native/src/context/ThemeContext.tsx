@@ -1,5 +1,5 @@
 import React, { createContext, startTransition, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -10,7 +10,13 @@ import { UiFontId } from '../models/types';
 
 type CaptureRefFn = (
   viewRef: React.RefObject<React.ComponentRef<typeof View> | null>,
-  options?: { format?: 'jpg' | 'png'; quality?: number; result?: 'tmpfile' | 'base64' | 'data-uri' }
+  options?: {
+    format?: 'jpg' | 'png';
+    quality?: number;
+    width?: number;
+    height?: number;
+    result?: 'tmpfile' | 'base64' | 'data-uri';
+  }
 ) => Promise<string>;
 
 function getNativeCaptureRef(): CaptureRefFn | null {
@@ -67,11 +73,16 @@ const ThemeContext = createContext<ThemeContextValue>({
   allPresets: ALL_THEME_PRESETS,
 });
 
-const FAST_CAPTURE_OPTS = {
-  format: 'jpg' as const,
-  quality: 0.72,
-  result: 'tmpfile' as const,
-};
+function getHalfResCaptureOpts() {
+  const screen = Dimensions.get('screen');
+  return {
+    format: 'jpg' as const,
+    quality: 0.6,
+    width: Math.max(180, Math.round(screen.width * 0.5)),
+    height: Math.max(320, Math.round(screen.height * 0.5)),
+    result: 'tmpfile' as const,
+  };
+}
 
 export const ThemeProvider: React.FC<{
   presetId: string;
@@ -143,8 +154,8 @@ export const ThemeProvider: React.FC<{
       const nextWaveId = waveSeqRef.current + 1;
       waveSeqRef.current = nextWaveId;
 
-      // Fast <25ms JPG snapshot of OLD theme screen
-      void captureFn(rootCaptureRef, FAST_CAPTURE_OPTS)
+      // Half-resolution (<15ms, 4x less GPU memory) JPG snapshot of OLD theme screen
+      void captureFn(rootCaptureRef, getHalfResCaptureOpts())
         .then((oldUri) => {
           if (waveSeqRef.current !== nextWaveId) return;
           if (!oldUri) {
@@ -169,11 +180,13 @@ export const ThemeProvider: React.FC<{
     [presetId, animationsEnabled, runSubtleFallbackSwitch]
   );
 
-  // Stage 2: Once oldUri covers the screen, switch theme cleanly underneath, wait 2 frames,
-  // capture lightweight newUri (<25ms), then let MaskedView sweep at locked 60fps with idle JS thread!
+  // Stage 2: Once oldUri covers the screen, switch theme cleanly underneath inside startTransition,
+  // wait 2 frames, capture lightweight half-res newUri (<15ms), then let MaskedView sweep at 60fps!
   const handleOldCoverPainted = useCallback((waveId: number, targetPresetId: string) => {
     if (waveSeqRef.current !== waveId) return;
-    onChangePresetRef.current(targetPresetId);
+    startTransition(() => {
+      onChangePresetRef.current(targetPresetId);
+    });
 
     const captureFn = getNativeCaptureRef();
     if (!captureFn || !rootCaptureRef.current) {
@@ -184,7 +197,7 @@ export const ThemeProvider: React.FC<{
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (waveSeqRef.current !== waveId || !rootCaptureRef.current) return;
-        void captureFn(rootCaptureRef, FAST_CAPTURE_OPTS)
+        void captureFn(rootCaptureRef, getHalfResCaptureOpts())
           .then((newUri) => {
             if (waveSeqRef.current !== waveId) return;
             if (!newUri) {

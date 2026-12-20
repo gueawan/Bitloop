@@ -64,6 +64,19 @@ const BUNDLED_FALLBACK_RELEASES: Record<AppLocale, ReleaseEntry[]> = {
   id: [
     {
       version: `v${APP_SEMVER}`,
+      title: 'Startup Update Check, Boot-Up Welcome, SFX Duolingo & Performa 60fps Android 7.0+',
+      publishedAt: '2026-12-20',
+      changes: [
+        { tag: 'NEW', text: 'Layar loading pembuka dengan pengecekan pembaruan otomatis dari GitHub Releases (popup Update Sekarang / Nanti Dulu).' },
+        { tag: 'NEW', text: 'Animasi sambutan ala komputer menyala (boot-up sequence) setelah menyelesaikan pemilihan awal (Onboarding).' },
+        { tag: 'NEW', text: 'Efek suara interaksi (SFX) baru yang hangat dan responsif ala Duolingo (termasuk suara ketuk, jawaban benar/kombo, salah, dan selesai level) dengan preloading instan.' },
+        { tag: 'NEW', text: 'Animasi interaktif khusus untuk setiap tipe soal kuis (Susun Blok, Pilihan Ganda, Isian/Ketik Kode, Perbaiki Bug, serta animasi umpan balik benar & getar salah).' },
+        { tag: 'IMPROVED', text: 'Optimalisasi performa 60fps menyeluruh untuk berbagai perangkat Android (Android 7.0+): transisi ganti tema gelap/terang lebih ringan dengan snapshot resolusi optimal, perpindahan tab geser arah (directional slide) responsif, animasi kartu level, Ganti Bagian, serta animasi kertas folder lebih solid tanpa fade aneh.' },
+        { tag: 'FIX', text: 'Perbaikan slider Volume SFX agar ringan digeser di UI thread, penerapan pengaturan Ukuran Font Kode di seluruh blok kuis & ringkasan sintaks, perbaikan overlap ikon Bottom Nav, serta audit menyeluruh Liga, About, Changelog, Privasi, dan Ketentuan.' },
+      ],
+    },
+    {
+      version: 'v1.5.1',
       title: 'Aplikasi Android 100% Native, Animasi 60fps & Paritas Fitur Penuh',
       publishedAt: '2026-12-20',
       changes: [
@@ -98,6 +111,19 @@ const BUNDLED_FALLBACK_RELEASES: Record<AppLocale, ReleaseEntry[]> = {
   en: [
     {
       version: `v${APP_SEMVER}`,
+      title: 'Startup Update Check, Boot-Up Welcome, Duolingo SFX & 60fps Android 7.0+ Optimization',
+      publishedAt: '2026-12-20',
+      changes: [
+        { tag: 'NEW', text: 'Animated startup loading screen with automatic GitHub Releases update check (Update Now / Later popup).' },
+        { tag: 'NEW', text: 'Terminal-style computer boot-up welcome animation right after finishing Onboarding.' },
+        { tag: 'NEW', text: 'Warm, responsive Duolingo-style interaction SFX (tap, correct/combo chime, soft wrong thud, level victory fanfare) preloaded at startup.' },
+        { tag: 'NEW', text: 'Dedicated tactile quiz animations for every exercise type (Arrange Blocks, Multiple Choice, Type Code, Bug Hunter, plus correct pulse and wrong shake feedback).' },
+        { tag: 'IMPROVED', text: 'Full 60fps optimization across Android 7.0+ devices: half-resolution circular theme reveal, directional tab slide, smooth level card expand, memoized Section Switcher, and solid folder paper flight.' },
+        { tag: 'FIX', text: 'UI-thread Volume SFX slider, reactive Code Font Size across all quiz blocks and syntax cheat sheets, zero Bottom Nav pill overlap, and full League/About/Legal audit.' },
+      ],
+    },
+    {
+      version: 'v1.5.1',
       title: '100% Native Android App, 60fps UI-Thread Animations & Full Parity',
       publishedAt: '2026-12-20',
       changes: [
@@ -208,7 +234,10 @@ function parseChangelogMarkdown(markdown: string): ReleaseEntry[] {
       else tag = 'IMPROVED';
     }
 
-    content = content.replace(/\*\*([^*]+)\*\*/g, '$1').trim();
+    content = content
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .trim();
     if (content) {
       currentChanges.push({ tag, text: content });
     }
@@ -280,7 +309,7 @@ function isVersionAtLeast(candidate: string, minimum: string): boolean {
 
 /**
  * Exact 1:1 native port of `../src/components/ReleaseNotesModal.tsx`
- * opened strictly by tapping the `v1.5.1` version pill on Home.
+ * opened by tapping the `v1.6.0` version pill on Home or once after boot-up / upgrade.
  */
 export const ReleaseNotesSheet: React.FC<ReleaseNotesSheetProps> = React.memo(
   ({ visible, locale, strings, hapticsEnabled, animationsEnabled, onStartLearning, onClose }) => {
@@ -319,7 +348,7 @@ export const ReleaseNotesSheet: React.FC<ReleaseNotesSheetProps> = React.memo(
         const parsed = parseChangelogMarkdown(remoteMarkdown);
         if (parsed.length > 0) {
           // If remote CHANGELOG.md is already on current app version or newer, show it directly;
-          // otherwise prepend the current bundled release entry so pre-push builds always show v1.5.1.
+          // otherwise prepend the current bundled release entry so pre-push builds always show v1.6.0.
           if (isVersionAtLeast(parsed[0].version, APP_SEMVER)) {
             return parsed;
           }
@@ -348,7 +377,7 @@ export const ReleaseNotesSheet: React.FC<ReleaseNotesSheetProps> = React.memo(
         animationsEnabled={animationsEnabled}
         maxHeightRatio={0.88}
       >
-        {/* Header: Logo + Bitloop + solid accent v1.5.1 badge + Close X */}
+        {/* Header: Logo + Bitloop + solid accent v1.6.0 badge + Close X */}
         <View style={[styles.header, { borderBottomColor: theme.border }]}>
           <View style={styles.headerLeft}>
             <View style={[styles.logoBox, { backgroundColor: theme.bg, borderColor: theme.border }]}>

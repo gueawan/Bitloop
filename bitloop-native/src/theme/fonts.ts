@@ -62,13 +62,30 @@ export function isValidCodeFontSize(value: unknown): value is CodeFontSize {
   );
 }
 
+function getSafeSystemFontScale(): number {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const RN = require('react-native') as { PixelRatio?: { getFontScale?: () => number } };
+    const scale = RN?.PixelRatio?.getFontScale?.();
+    if (typeof scale === 'number' && Number.isFinite(scale) && scale > 0) {
+      return scale;
+    }
+  } catch {
+    // Node.js unit test fallback
+  }
+  return 1;
+}
+
 export function resolveCodeFontNumericSize(size: CodeFontSize | undefined | null): number {
   switch (size) {
     case 'small':
       return 13;
     case 'large':
       return 18;
-    case 'system':
+    case 'system': {
+      const scaled = Math.round(15 * getSafeSystemFontScale());
+      return Math.max(13, Math.min(21, scaled));
+    }
     case 'medium':
     default:
       return 15;

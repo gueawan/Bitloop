@@ -79,11 +79,11 @@ jobs:
       - name: Rename APK artifact
         run: |
           mkdir -p artifacts
-          cp bitloop-native/android/app/build/outputs/apk/release/app-release.apk artifacts/Bitloop-Native-v1.5.1.apk
+          cp bitloop-native/android/app/build/outputs/apk/release/app-release.apk artifacts/Bitloop-Native-v1.6.0.apk
 
-      - name: Upload Bitloop-Native-v1.5.1.apk artifact
+      - name: Upload Bitloop-Native-v1.6.0.apk artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Bitloop-Native-v1.5.1.apk
-          path: artifacts/Bitloop-Native-v1.5.1.apk
+          name: Bitloop-Native-v1.6.0.apk
+          path: artifacts/Bitloop-Native-v1.6.0.apk
           retention-days: 30

@@ -257,8 +257,8 @@ export const CheatSheetsLibraryModal: React.FC<CheatSheetsLibraryModalProps> = R
                             weight="medium"
                             style={{
                               color: theme.text,
-                              fontSize: codeFontSize - 1,
-                              lineHeight: Math.round((codeFontSize - 1) * 1.48),
+                              fontSize: codeFontSize,
+                              lineHeight: Math.round(codeFontSize * 1.48),
                             }}
                           >
                             {rule.syntax}
@@ -288,8 +288,8 @@ export const CheatSheetsLibraryModal: React.FC<CheatSheetsLibraryModalProps> = R
                             weight="regular"
                             style={{
                               color: theme.text,
-                              fontSize: codeFontSize - 1,
-                              lineHeight: Math.round((codeFontSize - 1) * 1.48),
+                              fontSize: codeFontSize,
+                              lineHeight: Math.round(codeFontSize * 1.48),
                             }}
                           >
                             {unit.cheatSheet.exampleCode}

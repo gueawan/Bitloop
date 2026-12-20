@@ -16,7 +16,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { OverlayPortalProvider } from './src/context/OverlayPortalContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { useBitloopFonts } from './src/theme/typography';
-import { getStrings } from './src/l10n/strings';
+import { getStrings, APP_SEMVER } from './src/l10n/strings';
 import {
   AppSettings,
   AvatarConfig,
@@ -28,9 +28,13 @@ import {
 import { getCourseCatalog, loadCourseById } from './src/services/courseRepository';
 import {
   flushPendingProgressSave,
+  getLastSeenChangelogVersion,
   hasCompletedOnboarding,
+  hasCompletedTour,
   loadUserProgress,
+  markChangelogVersionSeen,
   markOnboardingCompleted,
+  markTourCompleted,
   saveUserProgress,
   saveUserProgressDebounced,
   wipeAllAppData,
@@ -39,9 +43,15 @@ import {
   flushPendingLeagueSync,
   syncMyLeagueScore,
 } from './src/services/leagueService';
-import { syncAllRemoteContent } from './src/services/remoteSyncService';
+import {
+  syncAllRemoteContent,
+  UpdateOffer,
+} from './src/services/remoteSyncService';
 import {
   isBittyVoiceSupportedForLocale,
+  playNativeSfx,
+  preloadNativeSfx,
+  releaseNativeSfx,
   stopBittyVoice,
 } from './src/services/audioService';
 import {
@@ -61,7 +71,9 @@ import {
 } from './src/utils/leagueEngine';
 import { getLocalDateKey, resolveAppLocale } from './src/utils/timeLocale';
 import { AppBackground } from './src/components/AppBackground';
+import { BootUpWelcomeOverlay } from './src/components/BootUpWelcomeOverlay';
 import { BottomNavTourRects, BottomTabBar, MainTabId } from './src/components/BottomTabBar';
+import { ReleaseNotesSheet } from './src/components/ReleaseNotesSheet';
 import {
   ResourceModalMode,
   ResourceShopSheet,
@@ -71,6 +83,8 @@ import {
   NativeTourTargetRect,
   SpotlightTour,
 } from './src/components/SpotlightTour';
+import { StartupSplashOverlay } from './src/components/StartupSplashOverlay';
+import { UpdateOfferPopup } from './src/components/UpdateOfferPopup';
 import {
   NativeOnboardingResult,
   OnboardingScreen,
@@ -112,34 +126,33 @@ const TAB_INDEX_MAP: Record<MainTabId, number> = {
 };
 
 /**
- * Zero-stall UI-thread tab pane replicating `../src/index.css` `.animate-tab-switch`
- * (`tabSwitchIn`: `opacity: 0 -> 1`, `translateY: 6 -> 0`, `190ms`, `Easing.out(Easing.cubic)`):
- * - Visibility and enter motion are driven 100% on the UI thread from `activeTabIdxSv` & `tabEnterSv`
- *   (no `[active]` worklet recreation, no `display: 'none'` layout teardown).
- * - Strict `React.memo` keeps all 4 child screens completely untouched (0ms JS render work on tab switch).
+ * Telegram-style UI-thread directional micro-slide + fade tab pane:
+ * - `translateX: ±18 -> 0` based on `nextIndex > prevIndex`, `opacity: 0.2 -> 1`, `190ms`, `Easing.out(Easing.cubic)`.
+ * - 100% UI-thread driven from `activeTabIdxSv`, `tabDirSv`, and `tabEnterSv` (ZERO React re-renders of child screens).
  */
 const AnimatedTabPane: React.FC<{
   tabIndex: number;
   isPointerActive: boolean;
   activeTabIdxSv: SharedValue<number>;
+  tabDirSv: SharedValue<number>;
   tabEnterSv: SharedValue<number>;
   children: React.ReactNode;
 }> = React.memo(
-  ({ tabIndex, isPointerActive, activeTabIdxSv, tabEnterSv, children }) => {
+  ({ tabIndex, isPointerActive, activeTabIdxSv, tabDirSv, tabEnterSv, children }) => {
     const animStyle = useAnimatedStyle(() => {
       const isMe = activeTabIdxSv.value === tabIndex;
       if (!isMe) {
         return {
           opacity: 0,
           zIndex: 0,
-          transform: [{ translateY: 0 }],
+          transform: [{ translateX: 0 }],
         };
       }
       const p = tabEnterSv.value;
       return {
-        opacity: p,
+        opacity: 0.2 + p * 0.8,
         zIndex: 2,
-        transform: [{ translateY: (1 - p) * 6 }],
+        transform: [{ translateX: (1 - p) * 18 * tabDirSv.value }],
       };
     });
 
@@ -170,6 +183,8 @@ const TabNavigatorShell: React.FC<{
   profileEl: React.ReactNode;
   avatar: AvatarConfig;
   hasUnjoinedLeague: boolean;
+  soundEnabled: boolean;
+  sfxVolume: number;
   hapticsEnabled: boolean;
   animationsEnabled: boolean;
   navLabels: Record<MainTabId, string>;
@@ -187,6 +202,8 @@ const TabNavigatorShell: React.FC<{
     profileEl,
     avatar,
     hasUnjoinedLeague,
+    soundEnabled,
+    sfxVolume,
     hapticsEnabled,
     animationsEnabled,
     navLabels,
@@ -197,18 +214,25 @@ const TabNavigatorShell: React.FC<{
     const [activeTab, setActiveTab] = useState<MainTabId>('home');
     const activeTabRef = useRef<MainTabId>('home');
     const activeTabIdxSv = useSharedValue(0);
+    const tabDirSv = useSharedValue(1);
     const tabEnterSv = useSharedValue(1);
     const animOnRef = useRef(animationsEnabled);
     animOnRef.current = animationsEnabled;
+    const soundRef = useRef({ soundEnabled, sfxVolume });
+    soundRef.current = { soundEnabled, sfxVolume };
 
     const selectTab = useCallback(
       (nextTab: MainTabId) => {
         if (activeTabRef.current === nextTab) return;
+        const prevIdx = TAB_INDEX_MAP[activeTabRef.current];
         const nextIdx = TAB_INDEX_MAP[nextTab];
         activeTabRef.current = nextTab;
 
-        // Fire UI-thread screen enter + BottomNav pill slide synchronously at T=0ms
+        playNativeSfx('tap', soundRef.current.soundEnabled, soundRef.current.sfxVolume);
+
+        // Fire UI-thread directional micro-slide + BottomNav pill slide synchronously at T=0ms
         cancelAnimation(tabEnterSv);
+        tabDirSv.value = nextIdx > prevIdx ? 1 : -1;
         activeTabIdxSv.value = nextIdx;
         if (animOnRef.current) {
           tabEnterSv.value = 0;
@@ -222,7 +246,7 @@ const TabNavigatorShell: React.FC<{
 
         setActiveTab(nextTab);
       },
-      [activeTabIdxSv, tabEnterSv]
+      [activeTabIdxSv, tabDirSv, tabEnterSv]
     );
 
     tabControllerRef.current = {
@@ -238,6 +262,7 @@ const TabNavigatorShell: React.FC<{
               tabIndex={0}
               isPointerActive={activeTab === 'home'}
               activeTabIdxSv={activeTabIdxSv}
+              tabDirSv={tabDirSv}
               tabEnterSv={tabEnterSv}
             >
               {homeEl}
@@ -247,6 +272,7 @@ const TabNavigatorShell: React.FC<{
               tabIndex={1}
               isPointerActive={activeTab === 'learn'}
               activeTabIdxSv={activeTabIdxSv}
+              tabDirSv={tabDirSv}
               tabEnterSv={tabEnterSv}
             >
               {learnEl}
@@ -256,6 +282,7 @@ const TabNavigatorShell: React.FC<{
               tabIndex={2}
               isPointerActive={activeTab === 'league'}
               activeTabIdxSv={activeTabIdxSv}
+              tabDirSv={tabDirSv}
               tabEnterSv={tabEnterSv}
             >
               {leagueEl}
@@ -265,6 +292,7 @@ const TabNavigatorShell: React.FC<{
               tabIndex={3}
               isPointerActive={activeTab === 'profile'}
               activeTabIdxSv={activeTabIdxSv}
+              tabDirSv={tabDirSv}
               tabEnterSv={tabEnterSv}
             >
               {profileEl}
@@ -361,6 +389,15 @@ function BitloopRootShell({
   progress,
   onChangeProgress,
   showOnboarding,
+  bootUpActive,
+  onBootUpFinished,
+  startupSplashDone,
+  pendingAutoChangelog,
+  onClearPendingAutoChangelog,
+  tourCompletedInitially,
+  updateOffer,
+  updatePopupOpen,
+  onDismissUpdatePopup,
   onFinishOnboarding,
   onResetProgress,
   onWipeData,
@@ -369,6 +406,15 @@ function BitloopRootShell({
   progress: UserProgress;
   onChangeProgress: (updater: (prev: UserProgress) => UserProgress) => void;
   showOnboarding: boolean;
+  bootUpActive: boolean;
+  onBootUpFinished: () => void;
+  startupSplashDone: boolean;
+  pendingAutoChangelog: boolean;
+  onClearPendingAutoChangelog: () => void;
+  tourCompletedInitially: boolean;
+  updateOffer: UpdateOffer | null;
+  updatePopupOpen: boolean;
+  onDismissUpdatePopup: () => void;
   onFinishOnboarding: (res: NativeOnboardingResult) => void;
   onResetProgress: () => void;
   onWipeData: () => Promise<void>;
@@ -392,6 +438,10 @@ function BitloopRootShell({
     mode: 'shop',
   });
   const [tourOpen, setTourOpen] = useState(false);
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const queuedTourAfterChangelogRef = useRef(false);
+  const tourDoneRef = useRef(tourCompletedInitially);
+  tourDoneRef.current = tourCompletedInitially;
 
   const rootContainerRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const tourTargetsRef = useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
@@ -492,8 +542,18 @@ function BitloopRootShell({
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (updatePopupOpen) {
+        onDismissUpdatePopup();
+        return true;
+      }
+      if (releaseNotesOpen) {
+        setReleaseNotesOpen(false);
+        void markChangelogVersionSeen(APP_SEMVER);
+        return true;
+      }
       if (tourOpen) {
         setTourOpen(false);
+        void markTourCompleted();
         return true;
       }
       if (shopState.open) {
@@ -512,7 +572,43 @@ function BitloopRootShell({
       return false;
     });
     return () => sub.remove();
-  }, [tourOpen, shopState.open, lessonSession, showOnboarding, handleSelectTab]);
+  }, [
+    updatePopupOpen,
+    onDismissUpdatePopup,
+    releaseNotesOpen,
+    tourOpen,
+    shopState.open,
+    lessonSession,
+    showOnboarding,
+    handleSelectTab,
+  ]);
+
+  // Auto-open v1.6.0 Changelog cleanly ~250ms after Home settles (post boot-up or post version upgrade)
+  useEffect(() => {
+    if (
+      !pendingAutoChangelog ||
+      showOnboarding ||
+      bootUpActive ||
+      !startupSplashDone ||
+      updatePopupOpen ||
+      lessonSession
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      onClearPendingAutoChangelog();
+      setReleaseNotesOpen(true);
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [
+    pendingAutoChangelog,
+    showOnboarding,
+    bootUpActive,
+    startupSplashDone,
+    updatePopupOpen,
+    lessonSession,
+    onClearPendingAutoChangelog,
+  ]);
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
@@ -781,8 +877,26 @@ function BitloopRootShell({
   }, [handleSelectTab]);
 
   const handleStartTour = useCallback(() => {
+    if (releaseNotesOpen) {
+      queuedTourAfterChangelogRef.current = true;
+      return;
+    }
     handleSelectTab('home');
     setTimeout(() => setTourOpen(true), 80);
+  }, [handleSelectTab, releaseNotesOpen]);
+
+  const handleOpenReleaseNotes = useCallback(() => {
+    setReleaseNotesOpen(true);
+  }, []);
+
+  const handleCloseReleaseNotes = useCallback(() => {
+    setReleaseNotesOpen(false);
+    void markChangelogVersionSeen(APP_SEMVER);
+    if (queuedTourAfterChangelogRef.current) {
+      queuedTourAfterChangelogRef.current = false;
+      handleSelectTab('home');
+      setTimeout(() => setTourOpen(true), 240);
+    }
   }, [handleSelectTab]);
 
   const handleBackToHome = useCallback(() => {
@@ -864,6 +978,7 @@ function BitloopRootShell({
 
   const handleCloseTour = useCallback(() => {
     setTourOpen(false);
+    void markTourCompleted();
   }, []);
 
   const navLabels = useMemo(
@@ -876,7 +991,7 @@ function BitloopRootShell({
     [strings.navHome, strings.navLearn, strings.navCompetition, strings.navAccount]
   );
 
-  const isTabTreeActive = !lessonSession;
+  const isTabTreeActive = !lessonSession && !bootUpActive;
 
   // Keep all 4 screen elements 100% referentially stable across tab switches (ZERO screen re-renders on tab tap!)
   const homeScreenEl = useMemo(
@@ -893,6 +1008,8 @@ function BitloopRootShell({
         onToggleBittyVoice={handleToggleBittyVoice}
         onRefreshSync={handleRefreshSync}
         onRecordCheatSheetRead={handleRecordCheatSheetRead}
+        onOpenReleaseNotes={handleOpenReleaseNotes}
+        allowWelcomeVoice={startupSplashDone && !bootUpActive && !showOnboarding}
         isActive={isTabTreeActive}
       />
     ),
@@ -908,6 +1025,10 @@ function BitloopRootShell({
       handleToggleBittyVoice,
       handleRefreshSync,
       handleRecordCheatSheetRead,
+      handleOpenReleaseNotes,
+      startupSplashDone,
+      bootUpActive,
+      showOnboarding,
       isTabTreeActive,
     ]
   );
@@ -1009,6 +1130,8 @@ function BitloopRootShell({
           profileEl={profileScreenEl}
           avatar={progress.profile.avatar}
           hasUnjoinedLeague={!progress.league.joined}
+          soundEnabled={progress.settings.soundEnabled}
+          sfxVolume={progress.settings.sfxVolume ?? 70}
           hapticsEnabled={progress.settings.hapticsEnabled}
           animationsEnabled={progress.settings.animationsEnabled}
           navLabels={navLabels}
@@ -1077,6 +1200,41 @@ function BitloopRootShell({
           onComplete={handleCloseTour}
           onSkip={handleCloseTour}
         />
+
+        {/* Centralized Release Notes / CHANGELOG.md Sheet (manual v1.6.0 pill OR post-boot auto-open) */}
+        <ReleaseNotesSheet
+          visible={releaseNotesOpen}
+          locale={locale}
+          strings={strings}
+          hapticsEnabled={progress.settings.hapticsEnabled}
+          animationsEnabled={animOn}
+          onStartLearning={handleContinueCourseVoid}
+          onClose={handleCloseReleaseNotes}
+        />
+
+        {/* Smooth GPU GitHub Releases Update Available Popup */}
+        <UpdateOfferPopup
+          offer={updateOffer}
+          visible={updatePopupOpen && startupSplashDone && !bootUpActive}
+          locale={locale}
+          soundEnabled={progress.settings.soundEnabled}
+          sfxVolume={progress.settings.sfxVolume ?? 70}
+          hapticsEnabled={progress.settings.hapticsEnabled}
+          animationsEnabled={animOn}
+          onDismiss={onDismissUpdatePopup}
+        />
+
+        {/* Post-Onboarding Computer Boot-Up Welcome Sequence (~1.35s GPU-only) */}
+        <BootUpWelcomeOverlay
+          visible={bootUpActive}
+          displayName={progress.profile.displayName}
+          locale={locale}
+          soundEnabled={progress.settings.soundEnabled}
+          sfxVolume={progress.settings.sfxVolume ?? 70}
+          hapticsEnabled={progress.settings.hapticsEnabled}
+          animationsEnabled={animOn}
+          onFinished={onBootUpFinished}
+        />
       </OverlayPortalProvider>
     </View>
   );
@@ -1088,6 +1246,12 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [fontWaitTimedOut, setFontWaitTimedOut] = useState(false);
+  const [startupSplashDone, setStartupSplashDone] = useState(false);
+  const [bootUpActive, setBootUpActive] = useState(false);
+  const [pendingAutoChangelog, setPendingAutoChangelog] = useState(false);
+  const [tourCompletedInitially, setTourCompletedInitially] = useState(true);
+  const [updateOffer, setUpdateOffer] = useState<UpdateOffer | null>(null);
+  const [updatePopupOpen, setUpdatePopupOpen] = useState(false);
   const splashHiddenRef = useRef(false);
 
   const appReady = hydrated && (fontsLoaded || Boolean(fontError) || fontWaitTimedOut);
@@ -1110,18 +1274,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (appReady) {
+    if (hydrated) {
+      // Hand off smoothly from native OS splash to our animated StartupSplashOverlay
       void hideSplashSafely();
     }
-  }, [appReady, hideSplashSafely]);
+  }, [hydrated, hideSplashSafely]);
 
   useEffect(() => {
     let mounted = true;
 
     void (async () => {
-      const [loaded, onboarded] = await Promise.all([
+      const [loaded, onboarded, lastSeenVer, tourDone] = await Promise.all([
         loadUserProgress(),
         hasCompletedOnboarding(),
+        getLastSeenChangelogVersion(),
+        hasCompletedTour(),
+        preloadNativeSfx(),
       ]);
       await loadCourseById(loaded.activeCourseId);
 
@@ -1136,10 +1304,28 @@ export default function App() {
       if (mounted) {
         setProgress(synced);
         setShowOnboarding(!onboarded);
+        setTourCompletedInitially(tourDone);
+        // Auto-open changelog once per version after boot-up / version update
+        if (onboarded && lastSeenVer !== APP_SEMVER) {
+          setPendingAutoChangelog(true);
+        }
         setHydrated(true);
       }
+
       void flushPendingLeagueSync();
-      void syncAllRemoteContent({ locale: resolvedLocale });
+      void syncAllRemoteContent({
+        locale: resolvedLocale,
+        timeoutMs: 2600,
+      })
+        .then((res) => {
+          if (mounted && res.updateOffer) {
+            setUpdateOffer(res.updateOffer);
+            setUpdatePopupOpen(true);
+          }
+        })
+        .catch(() => {
+          // Graceful offline launch
+        });
     })();
 
     const appStateSub = AppState.addEventListener('change', (nextState) => {
@@ -1154,6 +1340,7 @@ export default function App() {
       appStateSub.remove();
       void flushPendingProgressSave();
       stopBittyVoice();
+      releaseNativeSfx();
     };
   }, []);
 
@@ -1196,7 +1383,25 @@ export default function App() {
     if (finalized) {
       await saveUserProgress(finalized);
     }
+    setBootUpActive(true);
+    setPendingAutoChangelog(true);
     setShowOnboarding(false);
+  }, []);
+
+  const handleBootUpFinished = useCallback(() => {
+    setBootUpActive(false);
+  }, []);
+
+  const handleClearPendingAutoChangelog = useCallback(() => {
+    setPendingAutoChangelog(false);
+  }, []);
+
+  const handleDismissUpdatePopup = useCallback(() => {
+    setUpdatePopupOpen(false);
+  }, []);
+
+  const handleStartupSplashFinished = useCallback(() => {
+    setStartupSplashDone(true);
   }, []);
 
   // Resets learning progress while preserving profile, settings & onboarding status
@@ -1220,6 +1425,8 @@ export default function App() {
     await wipeAllAppData();
     const fresh = createInitialProgress();
     setProgress(fresh);
+    setBootUpActive(false);
+    setPendingAutoChangelog(false);
     setShowOnboarding(true);
   }, []);
 
@@ -1238,19 +1445,37 @@ export default function App() {
             }))
           }
         >
-          {appReady ? (
-            <BitloopRootShell
-              progress={progress}
-              onChangeProgress={handleChangeProgress}
-              showOnboarding={showOnboarding}
-              onFinishOnboarding={(res) => void handleFinishOnboarding(res)}
-              onResetProgress={handleResetProgress}
-              onWipeData={handleWipeData}
-              onReadyLayout={() => void hideSplashSafely()}
+          <View style={styles.flexOne}>
+            {appReady ? (
+              <BitloopRootShell
+                progress={progress}
+                onChangeProgress={handleChangeProgress}
+                showOnboarding={showOnboarding}
+                bootUpActive={bootUpActive}
+                onBootUpFinished={handleBootUpFinished}
+                startupSplashDone={startupSplashDone}
+                pendingAutoChangelog={pendingAutoChangelog}
+                onClearPendingAutoChangelog={handleClearPendingAutoChangelog}
+                tourCompletedInitially={tourCompletedInitially}
+                updateOffer={updateOffer}
+                updatePopupOpen={updatePopupOpen}
+                onDismissUpdatePopup={handleDismissUpdatePopup}
+                onFinishOnboarding={(res) => void handleFinishOnboarding(res)}
+                onResetProgress={handleResetProgress}
+                onWipeData={handleWipeData}
+                onReadyLayout={() => void hideSplashSafely()}
+              />
+            ) : (
+              <View style={[styles.flexOne, { backgroundColor: '#181214' }]} />
+            )}
+
+            <StartupSplashOverlay
+              ready={appReady}
+              locale={progress.settings.locale}
+              animationsEnabled={progress.settings.animationsEnabled}
+              onFinished={handleStartupSplashFinished}
             />
-          ) : (
-            <View style={[styles.flexOne, { backgroundColor: '#181214' }]} />
-          )}
+          </View>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
