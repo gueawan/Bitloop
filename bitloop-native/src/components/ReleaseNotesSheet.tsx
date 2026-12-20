@@ -67,13 +67,15 @@ const BUNDLED_FALLBACK_RELEASES: Record<AppLocale, ReleaseEntry[]> = {
   id: [
     {
       version: `v${APP_SEMVER}`,
-      title: 'Animasi Mulut Bitty, 17 SFX Interaktif, Transisi 60fps & Unduhan APK Langsung',
+      title: 'Animasi Mulut Bitty, 17 SFX, Haptik Multi-Pola, Transisi 60fps & Sinkronisasi GitHub',
       publishedAt: '2026-12-20',
       changes: [
+        { tag: 'NEW', text: 'Sistem haptik multi-pola sadar perangkat keras (AndroidHaptics di Android 11+/14+ dengan fallback aman API 24+): detent slider 5%, toggle ON/OFF, tab, folder, tema, Bitty boop, blok kuis, benar/kombo/salah, dan hadiah.' },
         { tag: 'NEW', text: 'Animasi mulut Bitty yang bergerak halus dan organik mengikuti ritme suara saat berbicara.' },
-        { tag: 'NEW', text: 'Koleksi efek suara interaksi (SFX) yang jauh lebih kaya dan variatif (ketuk tombol, pindah tab, buka/tutup folder, bottom sheet, toggle ON/OFF, ganti tema, sapaan Bitty, pilih/lepas balok kuis, hingga suara hadiah) dengan preloading instan.' },
-        { tag: 'IMPROVED', text: 'Transisi perpindahan tab lebih luwes dengan efek spring bounce halus yang tetap ringan 60fps.' },
-        { tag: 'IMPROVED', text: 'Optimalisasi transisi Guided Tour, transisi tema gelap/terang tanpa blur (radial ripple), penyempurnaan animasi kertas keluar-masuk folder, serta tautan unduh APK langsung dari GitHub Releases.' },
+        { tag: 'NEW', text: 'Koleksi 17 efek suara interaksi (SFX) yang variatif dengan preloading instan.' },
+        { tag: 'IMPROVED', text: 'Animasi naik/turun seluruh bottom sheet (Pengaturan, About, Catatan Rilis, Tukar Poin, Ganti Bagian) lebih halus (370ms/260ms) dan perpindahan tab dengan spring bounce 60fps.' },
+        { tag: 'IMPROVED', text: 'Optimalisasi Guided Tour, transisi tema radial ripple tanpa blur, animasi kertas keluar-masuk folder, serta unduhan APK langsung dari GitHub Releases.' },
+        { tag: 'FIX', text: 'Sinkronisasi langsung about.json dan CHANGELOG.md dari GitHub (gueawan/Bitloop) dengan penyegaran otomatis tanpa cache basi.' },
       ],
     },
     {
@@ -125,13 +127,15 @@ const BUNDLED_FALLBACK_RELEASES: Record<AppLocale, ReleaseEntry[]> = {
   en: [
     {
       version: `v${APP_SEMVER}`,
-      title: 'Organic Bitty Talking Mouth, 17 Interactive SFX, 60fps Transitions & Direct APK Updates',
+      title: 'Bitty Talking Mouth, 17 SFX, Multi-Pattern Haptics, 60fps Transitions & Live GitHub Sync',
       publishedAt: '2026-12-20',
       changes: [
+        { tag: 'NEW', text: 'Hardware-aware multi-pattern haptic system (AndroidHaptics linear waveforms on Android 11+/14+ with API 24 fallback): 5% slider detents, ON/OFF toggles, tab switch, folders, theme switch, Bitty boop, quiz blocks, correct/combo/wrong, and rewards.' },
         { tag: 'NEW', text: 'Smooth organic talking mouth animation for Bitty synced to voice playback.' },
-        { tag: 'NEW', text: 'Expanded 17-sound preloaded tactile SFX library (buttons, tab switch, folder open/close, bottom sheets, ON/OFF toggles, theme switch, Bitty boop, quiz block pick/remove, and rewards).' },
-        { tag: 'IMPROVED', text: 'Smoother tab switching with a subtle 60fps UI-thread spring bounce.' },
+        { tag: 'NEW', text: 'Expanded 17-sound preloaded tactile SFX library across buttons, tabs, folders, sheets, toggles, themes, Bitty, and quizzes.' },
+        { tag: 'IMPROVED', text: 'Silkier bottom sheet slide-up/down timing (370ms/260ms) and smoother tab switching with a subtle 60fps UI-thread spring bounce.' },
         { tag: 'IMPROVED', text: 'Lightweight 60fps Guided Tour transitions, zero-blur radial ripple theme switches, pocket-lip folder paper clipping, and direct APK downloads from GitHub Releases.' },
+        { tag: 'FIX', text: 'Live background GitHub sync for about.json and CHANGELOG.md with cache-busting refresh on open.' },
       ],
     },
     {

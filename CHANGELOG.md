@@ -4,11 +4,14 @@ All notable changes to Bitloop are documented in this file.
 Format follows semantic versioning with structured `[NEW]`, `[IMPROVED]`, and `[FIX]` entries.
 
 ## [1.6.1] - 2026-12-20
-### Animasi Mulut Bitty, 17 Efek Suara Interaksi, Transisi 60fps & Unduhan APK Langsung
+### Animasi Mulut Bitty, 17 Efek Suara Interaksi, Haptik Multi-Pola, Transisi 60fps & Sinkronisasi Live GitHub
+- [NEW] Sistem umpan balik haptik multi-pola sadar perangkat keras (*hardware-aware*): memanfaatkan primitif motor linear `AndroidHaptics` di Android 11+/14+ dengan fallback aman untuk Android 7.0-10 (API 24+), mencakup ketukan tab, detent slider 5% `Volume SFX`, toggle ON/OFF, folder, ganti tema, Bitty boop, blok kuis, benar/kombo/salah, dan hadiah, serta patuh penuh pada toggle `Getaran Haptik`.
 - [NEW] Animasi mulut Bitty yang bergerak halus dan organik mengikuti ritme suara saat berbicara.
 - [NEW] Koleksi efek suara interaksi (SFX) yang jauh lebih kaya dan variatif (ketuk tombol, pindah tab, buka/tutup folder, bottom sheet, toggle ON/OFF, ganti tema, sapaan Bitty, pilih/lepas balok kuis, hingga suara hadiah) dengan *preloading* instan.
+- [IMPROVED] Animasi naik/turun seluruh bottom sheet (*Pengaturan*, *About*, *Catatan Rilis*, *Tukar Poin*, *Ganti Bagian*) dibuat lebih halus dan tidak terlalu cepat (`370ms` masuk / `260ms` keluar).
 - [IMPROVED] Transisi perpindahan tab lebih luwes dengan efek *spring bounce* halus yang tetap ringan 60fps.
 - [IMPROVED] Optimalisasi transisi Guided Tour, transisi tema gelap/terang tanpa blur (*radial ripple*), penyempurnaan animasi kertas keluar-masuk folder, serta tautan unduh `.apk` langsung dari GitHub Releases.
+- [FIX] Perbaikan sinkronisasi langsung `about.json` dan `CHANGELOG.md` dari GitHub (`gueawan/Bitloop` branch `main`) dengan pembaruan latar belakang otomatis tanpa cache basi saat lembar dibuka.
 
 ## [1.6.0] - 2026-12-20
 ### Startup Update Check, Boot-Up Welcome, SFX Interaktif & 60fps Android 7.0+ Optimization
