@@ -1,7 +1,10 @@
-import React, { useEffect, useRef } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { LayoutChangeEvent, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
+  Easing,
+  SharedValue,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withSpring,
   withTiming,
@@ -22,6 +25,7 @@ export interface BottomNavTourRects {
 
 interface BottomTabBarProps {
   activeTab: MainTabId;
+  activeTabIndexSv: SharedValue<number>;
   onSelectTab: (tab: MainTabId) => void;
   labels: Record<MainTabId, string>;
   avatar: AvatarConfig;
@@ -33,102 +37,65 @@ interface BottomTabBarProps {
 }
 
 const TAB_ORDER: MainTabId[] = ['home', 'learn', 'league', 'profile'];
-const TAB_WIDTH = 56;
-const TAB_GAP = 6;
-const PILL_PAD_H = 8;
+const DEFAULT_ROW_WIDTH = 248;
+const PILL_PAD_H = 7;
 
-/**
- * Dual-layer permanently mounted SVG icons:
- * Both active (filled) and inactive (outline) layers stay mounted at all times and flip ONLY
- * opacity (`1`/`0`) synchronously on tap so Android Fabric NEVER blanks out an icon during tab switch.
- */
-const NavHomeIcon: React.FC<{ active: boolean; activeColor: string; inactiveColor: string }> = React.memo(
-  ({ active, activeColor, inactiveColor }) => (
-    <View style={styles.svgStack}>
-      <View style={[styles.svgLayer, { opacity: active ? 0 : 1 }]}>
-        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-          <Path
-            d="M4 10.8L11.25 4.65C11.68 4.28 12.32 4.28 12.75 4.65L20 10.8V19C20 19.83 19.33 20.5 18.5 20.5H14.75V15.25C14.75 14.42 14.08 13.75 13.25 13.75H10.75C9.92 13.75 9.25 14.42 9.25 15.25V20.5H5.5C4.67 20.5 4 19.83 4 19V10.8Z"
-            stroke={inactiveColor}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </Svg>
-      </View>
-      <View style={[styles.svgLayer, { opacity: active ? 1 : 0 }]}>
-        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-          <Path
-            d="M3.6 10.6L11.15 4.25C11.64 3.84 12.36 3.84 12.85 4.25L20.4 10.6C20.78 10.92 21 11.39 21 11.89V19.2C21 20.19 20.19 21 19.2 21H15.2C14.65 21 14.2 20.55 14.2 20V15.4C14.2 14.63 13.57 14 12.8 14H11.2C10.43 14 9.8 14.63 9.8 15.4V20C9.8 20.55 9.35 21 8.8 21H4.8C3.81 21 3 20.19 3 19.2V11.89C3 11.39 3.22 10.92 3.6 10.6Z"
-            fill={activeColor}
-          />
-        </Svg>
-      </View>
-    </View>
+const NavHomeIcon: React.FC<{ active: boolean; color: string }> = React.memo(
+  ({ active, color }) => (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M4 10.8L11.25 4.65C11.68 4.28 12.32 4.28 12.75 4.65L20 10.8V19C20 19.83 19.33 20.5 18.5 20.5H14.75V15.25C14.75 14.42 14.08 13.75 13.25 13.75H10.75C9.92 13.75 9.25 14.42 9.25 15.25V20.5H5.5C4.67 20.5 4 19.83 4 19V10.8Z"
+        fill={color}
+        fillOpacity={active ? 1 : 0}
+        stroke={color}
+        strokeWidth={active ? 1.6 : 2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
   )
 );
 
-const NavLearnIcon: React.FC<{ active: boolean; activeColor: string; inactiveColor: string }> = React.memo(
-  ({ active, activeColor, inactiveColor }) => (
-    <View style={styles.svgStack}>
-      <View style={[styles.svgLayer, { opacity: active ? 0 : 1 }]}>
-        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-          <Path
-            d="M12 6.8C12 5.25 10.75 4 9.2 4H4.8C4.08 4 3.5 4.58 3.5 5.3V17.2C3.5 17.92 4.08 18.5 4.8 18.5H9.4C10.84 18.5 12 19.66 12 21.1"
-            stroke={inactiveColor}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <Path
-            d="M12 6.8C12 5.25 13.25 4 14.8 4H19.2C19.92 4 20.5 4.58 20.5 5.3V17.2C20.5 17.92 19.92 18.5 19.2 18.5H14.6C13.16 18.5 12 19.66 12 21.1V6.8Z"
-            stroke={inactiveColor}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </Svg>
-      </View>
-      <View style={[styles.svgLayer, { opacity: active ? 1 : 0 }]}>
-        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-          <Path
-            d="M3.5 5.6C3.5 4.72 4.22 4 5.1 4H8.6C10.04 4 11.28 4.9 11.75 6.18V19.6C11.12 18.78 10.08 18.25 8.9 18.25H5.1C4.22 18.25 3.5 17.53 3.5 16.65V5.6Z"
-            fill={activeColor}
-          />
-          <Path
-            d="M20.5 5.6C20.5 4.72 19.78 4 18.9 4H15.4C13.96 4 12.72 4.9 12.25 6.18V19.6C12.88 18.78 13.92 18.25 15.1 18.25H18.9C19.78 18.25 20.5 17.53 20.5 16.65V5.6Z"
-            fill={activeColor}
-            fillOpacity={0.82}
-          />
-        </Svg>
-      </View>
-    </View>
+const NavLearnIcon: React.FC<{ active: boolean; color: string }> = React.memo(
+  ({ active, color }) => (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 6.8C12 5.25 10.75 4 9.2 4H4.8C4.08 4 3.5 4.58 3.5 5.3V17.2C3.5 17.92 4.08 18.5 4.8 18.5H9.4C10.84 18.5 12 19.66 12 21.1V6.8Z"
+        fill={color}
+        fillOpacity={active ? 1 : 0}
+        stroke={color}
+        strokeWidth={active ? 1.5 : 2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M12 6.8C12 5.25 13.25 4 14.8 4H19.2C19.92 4 20.5 4.58 20.5 5.3V17.2C20.5 17.92 19.92 18.5 19.2 18.5H14.6C13.16 18.5 12 19.66 12 21.1V6.8Z"
+        fill={color}
+        fillOpacity={active ? 0.82 : 0}
+        stroke={color}
+        strokeWidth={active ? 1.5 : 2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
   )
 );
 
-const NavLeagueIcon: React.FC<{ active: boolean; activeColor: string; inactiveColor: string }> = React.memo(
-  ({ active, activeColor, inactiveColor }) => (
-    <View style={styles.svgStack}>
-      <View style={[styles.svgLayer, { opacity: active ? 0 : 1 }]}>
-        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-          <Path d="M7.5 4.25H16.5V9.25C16.5 11.74 14.49 13.75 12 13.75C9.51 13.75 7.5 11.74 7.5 9.25V4.25Z" stroke={inactiveColor} strokeWidth={2} strokeLinejoin="round" />
-          <Path d="M7.5 5.75H5C4.45 5.75 4 6.2 4 6.75V7.75C4 9.48 5.28 10.9 6.96 11.15" stroke={inactiveColor} strokeWidth={2} strokeLinecap="round" />
-          <Path d="M16.5 5.75H19C19.55 5.75 20 6.2 20 6.75V7.75C20 9.48 18.72 10.9 17.04 11.15" stroke={inactiveColor} strokeWidth={2} strokeLinecap="round" />
-          <Path d="M12 13.75V17.75M8.5 20.25H15.5" stroke={inactiveColor} strokeWidth={2} strokeLinecap="round" />
-        </Svg>
-      </View>
-      <View style={[styles.svgLayer, { opacity: active ? 1 : 0 }]}>
-        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-          <Path
-            d="M7 4.25C7 3.84 7.34 3.5 7.75 3.5H16.25C16.66 3.5 17 3.84 17 4.25V9.5C17 12.26 14.76 14.5 12 14.5C9.24 14.5 7 12.26 7 9.5V4.25Z"
-            fill={activeColor}
-          />
-          <Path d="M7 5.5H4.8C4.36 5.5 4 5.86 4 6.3V7.6C4 9.35 5.25 10.8 6.95 11.1" stroke={activeColor} strokeWidth={2} strokeLinecap="round" />
-          <Path d="M17 5.5H19.2C19.64 5.5 20 5.86 20 6.3V7.6C20 9.35 18.75 10.8 17.05 11.1" stroke={activeColor} strokeWidth={2} strokeLinecap="round" />
-          <Path d="M12 14.5V18M8.5 20.25H15.5" stroke={activeColor} strokeWidth={2} strokeLinecap="round" />
-        </Svg>
-      </View>
-    </View>
+const NavLeagueIcon: React.FC<{ active: boolean; color: string }> = React.memo(
+  ({ active, color }) => (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M7.5 4.25H16.5V9.25C16.5 11.74 14.49 13.75 12 13.75C9.51 13.75 7.5 11.74 7.5 9.25V4.25Z"
+        fill={color}
+        fillOpacity={active ? 1 : 0}
+        stroke={color}
+        strokeWidth={active ? 1.6 : 2}
+        strokeLinejoin="round"
+      />
+      <Path d="M7.5 5.75H5C4.45 5.75 4 6.2 4 6.75V7.75C4 9.48 5.28 10.9 6.96 11.15" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M16.5 5.75H19C19.55 5.75 20 6.2 20 6.75V7.75C20 9.48 18.72 10.9 17.04 11.15" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Path d="M12 13.75V17.75M8.5 20.25H15.5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
   )
 );
 
@@ -136,94 +103,94 @@ const NavTabItem: React.FC<{
   tabId: MainTabId;
   active: boolean;
   label: string;
-  activeFg: string;
-  inactiveFg: string;
+  fgColor: string;
   navBg: string;
   accent: string;
   border: string;
   avatar: AvatarConfig;
   hasUnjoinedLeague: boolean;
   onPress: () => void;
-}> = ({
-  tabId,
-  active,
-  label,
-  activeFg,
-  inactiveFg,
-  navBg,
-  accent,
-  border,
-  avatar,
-  hasUnjoinedLeague,
-  onPress,
-}) => {
-  const scale = useSharedValue(1);
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+}> = React.memo(
+  ({
+    tabId,
+    active,
+    label,
+    fgColor,
+    navBg,
+    accent,
+    border,
+    avatar,
+    hasUnjoinedLeague,
+    onPress,
+  }) => {
+    const scale = useSharedValue(1);
+    const animStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: scale.value }],
+    }));
 
-  return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected: active }}
-      accessibilityLabel={label}
-      onPress={onPress}
-      onPressIn={() => {
-        scale.value = withTiming(0.9, { duration: 80 });
-      }}
-      onPressOut={() => {
-        scale.value = withSpring(1, { damping: 14, stiffness: 320 });
-      }}
-      style={styles.tabButton}
-    >
-      <Animated.View style={[styles.tabInner, animStyle]}>
-        {tabId === 'home' && (
-          <NavHomeIcon active={active} activeColor={activeFg} inactiveColor={inactiveFg} />
-        )}
-        {tabId === 'learn' && (
-          <NavLearnIcon active={active} activeColor={activeFg} inactiveColor={inactiveFg} />
-        )}
-        {tabId === 'league' && (
-          <View style={styles.iconWrap}>
-            <NavLeagueIcon active={active} activeColor={activeFg} inactiveColor={inactiveFg} />
-            {hasUnjoinedLeague && !active && (
-              <View
-                style={[
-                  styles.unjoinedDot,
-                  { backgroundColor: accent, borderColor: navBg },
-                ]}
-              />
-            )}
-          </View>
-        )}
-        {tabId === 'profile' && (
-          <View
-            style={[
-              styles.avatarRing,
-              {
-                borderColor: active ? activeFg : border,
-                borderWidth: active ? 2 : 1.5,
-              },
-            ]}
-          >
-            <UserAvatar config={avatar} size={28} shape="circle" hideRing />
-          </View>
-        )}
-      </Animated.View>
-    </Pressable>
-  );
-};
+    return (
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active }}
+        accessibilityLabel={label}
+        hitSlop={10}
+        onPress={onPress}
+        onPressIn={() => {
+          scale.value = withTiming(0.92, { duration: 65 });
+        }}
+        onPressOut={() => {
+          scale.value = withSpring(1, { damping: 16, stiffness: 360 });
+        }}
+        style={styles.tabButton}
+      >
+        <Animated.View style={[styles.tabInner, animStyle]}>
+          {tabId === 'home' && <NavHomeIcon active={active} color={fgColor} />}
+          {tabId === 'learn' && <NavLearnIcon active={active} color={fgColor} />}
+          {tabId === 'league' && (
+            <View style={styles.iconWrap}>
+              <NavLeagueIcon active={active} color={fgColor} />
+              {hasUnjoinedLeague && !active && (
+                <View
+                  style={[
+                    styles.unjoinedDot,
+                    { backgroundColor: accent, borderColor: navBg },
+                  ]}
+                />
+              )}
+            </View>
+          )}
+          {tabId === 'profile' && (
+            <View
+              style={[
+                styles.avatarRing,
+                {
+                  borderColor: active ? fgColor : border,
+                  borderWidth: active ? 2 : 1.5,
+                },
+              ]}
+            >
+              <UserAvatar config={avatar} size={28} shape="circle" hideRing />
+            </View>
+          )}
+        </Animated.View>
+      </Pressable>
+    );
+  }
+);
 
 /**
- * Exact 1:1 native port of `../src/components/BottomNavBar.tsx`:
- * - Clean 1px tonal border + whisper-soft shadow (elevation 2 max on Light themes — zero black smudge)
- * - Dual-layer SVG icons stay permanently mounted at zIndex 20 above the sliding pill (`zIndex: 1`)
- *   so icons NEVER blink or disappear during tab switches
- * - Registers live native refs + onLayout rects for pixel-exact Guided Tour steps 5/6 & 6/6
+ * Zero-desync, zero-overlap Floating Pill Bottom Nav:
+ * - Active pill `translateX` is derived strictly from the exact same `activeTabIndexSv`
+ *   shared value that switches tabs on the UI thread (`200ms`, `Easing.out(Easing.cubic)`),
+ *   so the pill can NEVER desync from the active screen.
+ * - `slidingPill` renders FIRST (`zIndex: 1, elevation: 0, pointerEvents="none"`).
+ * - `tabsRow` renders SECOND inside an `<Animated.View>` wrapper (`zIndex: 20, elevation: 0`)
+ *   so Android hardware display-list ordering NEVER paints the green pill over an icon.
  */
 export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
   ({
     activeTab,
+    activeTabIndexSv,
     onSelectTab,
     labels,
     avatar,
@@ -240,6 +207,12 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
     const hostLayoutRef = useRef<{ x: number; y: number } | null>(null);
     const pillLayoutRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
     const accountLayoutRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+
+    const [rowWidth, setRowWidth] = useState(DEFAULT_ROW_WIDTH);
+    const slotWidth = rowWidth / 4;
+    const slotWidthSv = useSharedValue(slotWidth);
+    const animOnSv = useSharedValue(animationsEnabled);
+    animOnSv.value = animationsEnabled;
 
     const emitRects = () => {
       if (!onMeasureNavRects || !hostLayoutRef.current || !pillLayoutRef.current) return;
@@ -275,25 +248,32 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
       emitRects();
     };
 
+    const handleTabsRowLayout = (e: LayoutChangeEvent) => {
+      const w = e.nativeEvent.layout.width;
+      if (w > 40 && Math.abs(w - rowWidth) > 0.5) {
+        setRowWidth(w);
+        slotWidthSv.value = w / 4;
+      }
+    };
+
     const handleAccountLayout = (e: LayoutChangeEvent) => {
       const { x, y, width, height } = e.nativeEvent.layout;
       accountLayoutRef.current = { x, y, width, height };
       emitRects();
     };
 
-    const activeIdx = TAB_ORDER.indexOf(activeTab);
-    const pillX = useSharedValue(activeIdx * (TAB_WIDTH + TAB_GAP));
-
-    useEffect(() => {
-      const targetX = activeIdx * (TAB_WIDTH + TAB_GAP);
-      if (animationsEnabled) {
-        pillX.value = withSpring(targetX, { damping: 22, stiffness: 260, mass: 0.8 });
-      } else {
-        pillX.value = targetX;
-      }
-    }, [activeIdx, animationsEnabled, pillX]);
+    // Derived directly from `activeTabIndexSv` on the UI thread (0ms sync, impossible to desync)
+    const pillX = useDerivedValue(() => {
+      const target = activeTabIndexSv.value * slotWidthSv.value;
+      if (!animOnSv.value) return target;
+      return withTiming(target, {
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+      });
+    });
 
     const indicatorStyle = useAnimatedStyle(() => ({
+      width: slotWidthSv.value,
       transform: [{ translateX: pillX.value }],
     }));
 
@@ -320,11 +300,12 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
             {
               backgroundColor: navBg,
               borderColor: theme.border,
-              elevation: isLight ? 2 : 3,
-              shadowOpacity: isLight ? 0.06 : 0.16,
+              elevation: 0,
+              shadowOpacity: Platform.OS === 'ios' ? (isLight ? 0.06 : 0.16) : 0,
             },
           ]}
         >
+          {/* Layer 1 (FIRST in JSX): sliding pill strictly behind all icons */}
           <Animated.View
             pointerEvents="none"
             style={[
@@ -334,7 +315,12 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
             ]}
           />
 
-          <View style={styles.tabsRow}>
+          {/* Layer 2 (AFTER sliding pill, Animated.View at zIndex 20, elevation 0): icons always on top */}
+          <Animated.View
+            collapsable={false}
+            onLayout={handleTabsRowLayout}
+            style={styles.tabsRow}
+          >
             {TAB_ORDER.map((tabId) => {
               const active = activeTab === tabId;
               const item = (
@@ -343,8 +329,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
                   tabId={tabId}
                   active={active}
                   label={labels[tabId]}
-                  activeFg={activeFg}
-                  inactiveFg={inactiveFg}
+                  fgColor={active ? activeFg : inactiveFg}
                   navBg={navBg}
                   accent={theme.accent}
                   border={theme.border}
@@ -352,8 +337,12 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
                   hasUnjoinedLeague={hasUnjoinedLeague}
                   onPress={() => {
                     if (tabId !== activeTab) {
-                      void triggerNativeHaptic('selection', hapticsEnabled);
                       onSelectTab(tabId);
+                      if (hapticsEnabled) {
+                        queueMicrotask(() => {
+                          void triggerNativeHaptic('selection', true);
+                        });
+                      }
                     }
                   }}
                 />
@@ -373,7 +362,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
               }
               return item;
             })}
-          </View>
+          </Animated.View>
         </View>
       </View>
     );
@@ -395,6 +384,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: PILL_PAD_H,
     paddingVertical: 7,
+    elevation: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowRadius: 8,
@@ -403,50 +393,39 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: PILL_PAD_H,
     top: 7,
-    width: TAB_WIDTH,
     height: 44,
     borderRadius: 999,
     zIndex: 1,
     elevation: 0,
   },
   tabsRow: {
+    width: DEFAULT_ROW_WIDTH,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: TAB_GAP,
+    backgroundColor: 'transparent',
     zIndex: 20,
     elevation: 0,
   },
   tabSlotWrapper: {
-    width: TAB_WIDTH,
+    flex: 1,
     height: 44,
     zIndex: 20,
+    elevation: 0,
   },
   tabButton: {
-    width: TAB_WIDTH,
+    flex: 1,
     height: 44,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 20,
+    elevation: 0,
   },
   tabInner: {
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 21,
-  },
-  svgStack: {
-    width: 22,
-    height: 22,
-    position: 'relative',
-  },
-  svgLayer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
+    elevation: 0,
   },
   iconWrap: {
     position: 'relative',

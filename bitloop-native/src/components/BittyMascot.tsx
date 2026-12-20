@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -69,6 +70,10 @@ export const BittyMascot: React.FC<BittyMascotProps> = React.memo(
     }, [animationsEnabled, mood]);
 
     useEffect(() => {
+      cancelAnimation(translateY);
+      cancelAnimation(scale);
+      cancelAnimation(rotateDeg);
+
       if (!animationsEnabled) {
         translateY.value = 0;
         scale.value = 1;
@@ -111,6 +116,12 @@ export const BittyMascot: React.FC<BittyMascotProps> = React.memo(
           true
         );
       }
+
+      return () => {
+        cancelAnimation(translateY);
+        cancelAnimation(scale);
+        cancelAnimation(rotateDeg);
+      };
     }, [mood, animationsEnabled, translateY, scale, rotateDeg]);
 
     // Tap wiggle + squash-rebound matching web `bitty-antenna-wiggle`

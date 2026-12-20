@@ -25,6 +25,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     './plugins/withReleaseDebugSigning',
     './plugins/withMavenMirror',
+    './plugins/withTransparentNavBar',
     'expo-font',
     'expo-localization',
     'expo-audio',

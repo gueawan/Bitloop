@@ -1,121 +1,190 @@
-import React, { useEffect, useRef } from 'react';
-import { Dimensions, StyleSheet, useWindowDimensions, View } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import {
+  Dimensions,
+  Image,
+  NativeModules,
+  StyleSheet,
+  TurboModuleRegistry,
+  UIManager,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 
-export interface ThemeRevealWaveSpec {
+type MaskedViewComponentType = React.ComponentType<{
+  style?: unknown;
+  pointerEvents?: 'none' | 'box-none' | 'box-only' | 'auto';
+  maskElement: React.ReactElement;
+  children?: React.ReactNode;
+}>;
+
+let cachedMaskedView: MaskedViewComponentType | null | undefined;
+
+function getNativeMaskedView(): MaskedViewComponentType | null {
+  if (cachedMaskedView !== undefined) return cachedMaskedView;
+  try {
+    const hasConfig =
+      typeof UIManager?.getViewManagerConfig === 'function' &&
+      Boolean(UIManager.getViewManagerConfig('RNCMaskedView'));
+    if (!hasConfig) {
+      cachedMaskedView = null;
+      return null;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('@react-native-masked-view/masked-view') as {
+      default?: MaskedViewComponentType;
+    };
+    cachedMaskedView = mod?.default ?? null;
+    return cachedMaskedView;
+  } catch {
+    cachedMaskedView = null;
+    return null;
+  }
+}
+
+export interface ThemeRevealSnapshotSpec {
   id: number;
   presetId: string;
+  oldUri: string;
+  newUri: string | null;
   x: number;
   y: number;
-  bgColor: string;
 }
 
 interface ThemeRevealOverlayProps {
-  wave: ThemeRevealWaveSpec | null;
-  onCovered: (waveId: number, presetId: string) => void;
+  spec: ThemeRevealSnapshotSpec | null;
+  onOldCoverPainted: (waveId: number, presetId: string) => void;
   onFinished: (waveId: number) => void;
 }
 
-const BASE_DIAMETER = 48;
-const EXPAND_MS = 280;
-const SETTLE_HOLD_MS = 25;
-const FADE_OUT_MS = 160;
+const MASK_BASE_DIAMETER = 96;
+const REVEAL_DURATION_MS = 360;
+const REVEAL_EASING = Easing.out(Easing.cubic);
 
 /**
- * Seamless 60fps root-level GPU circular theme reveal (zero border, zero flash):
- * 1. 0ms -> 280ms: Clean solid circle (`bgColor`, zero border) expands from `(pageX, pageY)`
- *    across 100% of the full screen diagonal (`Easing.inOut(Easing.cubic)`).
- * 2. At 280ms (100% covered): Calls `onCovered` via `runOnJS` to commit the new theme state
- *    while the entire viewport is covered.
- * 3. 305ms -> 465ms: Fades `opacity: 1 -> 0` (`Easing.out(Easing.quad)`), cleanly revealing
- *    the already-switched theme underneath with ZERO flicker or hard-snap.
+ * Checks safely whether BOTH native `RNCMaskedView` and `RNViewShot` (TurboModule or legacy bridge)
+ * are linked in this binary. Always `true` in Release APK / Dev Client, safely `false` in Expo Go if unlinked.
+ */
+export function isNativeCircularRevealAvailable(): boolean {
+  try {
+    const hasMaskedView = Boolean(getNativeMaskedView());
+    const hasTurboViewShot =
+      typeof TurboModuleRegistry?.get === 'function' &&
+      Boolean(TurboModuleRegistry.get('RNViewShot'));
+    const hasLegacyViewShot = Boolean(
+      (NativeModules as Record<string, unknown> | undefined)?.RNViewShot
+    );
+    return hasMaskedView && (hasTurboViewShot || hasLegacyViewShot);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Locked-60fps GPU-Only Circular Theme Reveal (Release APK):
+ * - Zero SVG path string re-parsing per frame, zero width/height/borderRadius mutations,
+ *   and ZERO React re-renders during the 360ms sweep.
+ * - Stage 1: Holds static `oldUri` snapshot full-screen (`fadeDuration={0}`) while the new
+ *   theme renders cleanly underneath and captures lightweight `newUri` (`jpg`, `quality: 0.72`).
+ * - Stage 2: Reveals `newUri` inside `<MaskedView>` using ONLY a GPU `transform: [{ scale }]`
+ *   on a fixed 96x96 circle centered at `(pageX, pageY)` (`0.001 -> maxScale`, `360ms`, `Easing.out(Easing.cubic)`).
+ * - Stage 3: Unmounts overlay cleanly to expose the identical live new theme underneath.
  */
 export const ThemeRevealOverlay: React.FC<ThemeRevealOverlayProps> = React.memo(
-  ({ wave, onCovered, onFinished }) => {
+  ({ spec, onOldCoverPainted, onFinished }) => {
     const { width: winW, height: winH } = useWindowDimensions();
-    const scale = useSharedValue(0);
-    const opacity = useSharedValue(0);
+    const screenDims = Dimensions.get('screen');
+    const fullW = Math.max(winW, screenDims.width);
+    const fullH = Math.max(winH, screenDims.height);
 
-    const onCoveredRef = useRef(onCovered);
+    const maskScale = useSharedValue(0.001);
+
+    const onOldPaintedRef = useRef(onOldCoverPainted);
     const onFinishedRef = useRef(onFinished);
-    onCoveredRef.current = onCovered;
+    onOldPaintedRef.current = onOldCoverPainted;
     onFinishedRef.current = onFinished;
 
-    const committedWaveIdRef = useRef<number>(-1);
+    const oldNotifiedIdRef = useRef(-1);
+    const sweepStartedIdRef = useRef(-1);
     const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const rafRef = useRef<number | null>(null);
+
+    const finishOnJs = useCallback((waveId: number) => {
+      onFinishedRef.current(waveId);
+    }, []);
+
+    const notifyOldPainted = useCallback((activeSpec: ThemeRevealSnapshotSpec) => {
+      if (oldNotifiedIdRef.current === activeSpec.id) return;
+      oldNotifiedIdRef.current = activeSpec.id;
+      onOldPaintedRef.current(activeSpec.id, activeSpec.presetId);
+    }, []);
+
+    const startGpuSweep = useCallback(
+      (activeSpec: ThemeRevealSnapshotSpec) => {
+        if (!activeSpec.newUri || sweepStartedIdRef.current === activeSpec.id) return;
+        sweepStartedIdRef.current = activeSpec.id;
+
+        const cx = Math.max(0, Math.min(fullW, activeSpec.x));
+        const cy = Math.max(0, Math.min(fullH, activeSpec.y));
+        const maxRadius =
+          Math.hypot(Math.max(cx, fullW - cx), Math.max(cy, fullH - cy)) + 40;
+        const targetScale = (maxRadius * 2) / MASK_BASE_DIAMETER;
+
+        maskScale.value = 0.001;
+        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+        rafRef.current = requestAnimationFrame(() => {
+          rafRef.current = null;
+          maskScale.value = withTiming(
+            targetScale,
+            { duration: REVEAL_DURATION_MS, easing: REVEAL_EASING },
+            (finished) => {
+              if (finished) {
+                runOnJS(finishOnJs)(activeSpec.id);
+              }
+            }
+          );
+        });
+      },
+      [fullW, fullH, maskScale, finishOnJs]
+    );
 
     useEffect(() => {
       if (safetyTimerRef.current) {
         clearTimeout(safetyTimerRef.current);
         safetyTimerRef.current = null;
       }
-      cancelAnimation(scale);
-      cancelAnimation(opacity);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
 
-      if (!wave) {
-        scale.value = 0;
-        opacity.value = 0;
+      if (!spec) {
+        cancelAnimation(maskScale);
+        maskScale.value = 0.001;
         return;
       }
 
-      const screenDims = Dimensions.get('screen');
-      const fullW = Math.max(winW, screenDims.width);
-      const fullH = Math.max(winH, screenDims.height);
-      const cx = Math.max(0, Math.min(fullW, wave.x));
-      const cy = Math.max(0, Math.min(fullH, wave.y));
-      const maxRadius = Math.hypot(Math.max(cx, fullW - cx), Math.max(cy, fullH - cy)) + 64;
-      const targetScale = (maxRadius * 2) / BASE_DIAMETER;
+      // Reset scale when a brand new wave begins (before newUri arrives)
+      if (!spec.newUri) {
+        cancelAnimation(maskScale);
+        maskScale.value = 0.001;
+      }
 
-      const currentId = wave.id;
-      const targetPresetId = wave.presetId;
-
-      const commitOnce = (id: number, presetId: string) => {
-        if (committedWaveIdRef.current === id) return;
-        committedWaveIdRef.current = id;
-        onCoveredRef.current(id, presetId);
-      };
-
-      scale.value = 0.01;
-      opacity.value = 1;
-
-      // Stage 1 (0ms -> 280ms): Expand solid circle to cover 100% of viewport
-      scale.value = withTiming(
-        targetScale,
-        { duration: EXPAND_MS, easing: Easing.inOut(Easing.cubic) },
-        (finished) => {
-          if (finished) {
-            // Stage 2 (280ms): Switch theme while 100% covered
-            runOnJS(commitOnce)(currentId, targetPresetId);
-            // Stage 3 (305ms -> 465ms): Smoothly reveal already-switched theme underneath
-            opacity.value = withDelay(
-              SETTLE_HOLD_MS,
-              withTiming(
-                0,
-                { duration: FADE_OUT_MS, easing: Easing.out(Easing.quad) },
-                (fadeDone) => {
-                  if (fadeDone) {
-                    runOnJS(onFinishedRef.current)(currentId);
-                  }
-                }
-              )
-            );
-          }
-        }
-      );
-
-      // Guaranteed safety fallback in case an animation callback is interrupted
+      const waveId = spec.id;
+      const presetId = spec.presetId;
       safetyTimerRef.current = setTimeout(() => {
-        commitOnce(currentId, targetPresetId);
-        onFinishedRef.current(currentId);
-      }, EXPAND_MS + SETTLE_HOLD_MS + FADE_OUT_MS + 100);
+        if (oldNotifiedIdRef.current !== waveId) {
+          onOldPaintedRef.current(waveId, presetId);
+        }
+        onFinishedRef.current(waveId);
+      }, REVEAL_DURATION_MS + 650);
 
       return () => {
         if (safetyTimerRef.current) {
@@ -123,29 +192,65 @@ export const ThemeRevealOverlay: React.FC<ThemeRevealOverlayProps> = React.memo(
           safetyTimerRef.current = null;
         }
       };
-    }, [wave, winW, winH, scale, opacity]);
+    }, [spec, maskScale]);
 
-    const circleStyle = useAnimatedStyle(() => ({
-      opacity: opacity.value,
-      transform: [{ scale: scale.value }],
+    const maskCircleStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: maskScale.value }],
     }));
 
-    if (!wave) return null;
+    if (!spec) return null;
+
+    const NativeMaskedView = getNativeMaskedView();
+    if (!NativeMaskedView) return null;
+
+    const cx = Math.max(0, Math.min(fullW, spec.x));
+    const cy = Math.max(0, Math.min(fullH, spec.y));
 
     return (
       <View pointerEvents="none" style={styles.host}>
-        <Animated.View
-          renderToHardwareTextureAndroid
-          style={[
-            styles.circle,
-            {
-              left: wave.x - BASE_DIAMETER / 2,
-              top: wave.y - BASE_DIAMETER / 2,
-              backgroundColor: wave.bgColor,
-            },
-            circleStyle,
-          ]}
+        {/* Bottom layer: static OLD theme snapshot */}
+        <Image
+          source={{ uri: spec.oldUri }}
+          style={styles.snapshotImage}
+          resizeMode="cover"
+          fadeDuration={0}
+          onLoadEnd={() => notifyOldPainted(spec)}
+          onError={() => {
+            notifyOldPainted(spec);
+            onFinishedRef.current(spec.id);
+          }}
         />
+
+        {/* Top layer: NEW theme snapshot revealed by pure GPU scale on fixed 96px circle */}
+        {spec.newUri ? (
+          <NativeMaskedView
+            pointerEvents="none"
+            style={StyleSheet.absoluteFill}
+            maskElement={
+              <View style={styles.maskCanvas}>
+                <Animated.View
+                  style={[
+                    styles.maskCircle,
+                    {
+                      left: cx - MASK_BASE_DIAMETER / 2,
+                      top: cy - MASK_BASE_DIAMETER / 2,
+                    },
+                    maskCircleStyle,
+                  ]}
+                />
+              </View>
+            }
+          >
+            <Image
+              source={{ uri: spec.newUri }}
+              style={styles.snapshotImage}
+              resizeMode="cover"
+              fadeDuration={0}
+              onLoadEnd={() => startGpuSweep(spec)}
+              onError={() => onFinishedRef.current(spec.id)}
+            />
+          </NativeMaskedView>
+        ) : null}
       </View>
     );
   }
@@ -161,10 +266,22 @@ const styles = StyleSheet.create({
     zIndex: 9999,
     elevation: 9999,
   },
-  circle: {
+  snapshotImage: {
     position: 'absolute',
-    width: BASE_DIAMETER,
-    height: BASE_DIAMETER,
-    borderRadius: BASE_DIAMETER / 2,
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  maskCanvas: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  maskCircle: {
+    position: 'absolute',
+    width: MASK_BASE_DIAMETER,
+    height: MASK_BASE_DIAMETER,
+    borderRadius: MASK_BASE_DIAMETER / 2,
+    backgroundColor: '#000000',
   },
 });

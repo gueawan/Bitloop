@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -40,10 +39,12 @@ import { getUiFontLabel, UI_FONT_OPTIONS } from '../theme/fonts';
 import { resolveFontTokens } from '../theme/typography';
 import { getBittyLine } from '../utils/bittyDialogue';
 import { parseTimeHHMM, resolveAppLocale } from '../utils/timeLocale';
+import { AnimatedPresence } from './AnimatedPresence';
 import { AppText } from './AppText';
 import { BittyMascot } from './BittyMascot';
 import { SlideUpSheet } from './SlideUpSheet';
 import { TactilePressable } from './TactileButton';
+import { ToggleSwitch } from './ToggleSwitch';
 import { CheckIcon, ClockIcon, CloseIcon, RefreshIcon, VolumeIcon } from './Icons';
 
 interface SettingsBottomSheetProps {
@@ -677,11 +678,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                   {strings.notificationsToggleDesc}
                 </AppText>
               </View>
-              <Switch
+              <ToggleSwitch
                 value={Boolean(settings.notificationsEnabled)}
                 onValueChange={(val) => void handleToggleNotifications(val)}
-                trackColor={{ false: theme.border, true: theme.accent }}
-                thumbColor={theme.onAccent}
+                accessibilityLabel={strings.notificationsToggle}
               />
             </View>
 
@@ -750,13 +750,13 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               </AppText>
             </TactilePressable>
 
-            {testNotifBanner && (
+            <AnimatedPresence visible={Boolean(testNotifBanner)} animationsEnabled={animOn}>
               <View style={[styles.noticeBox, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}>
                 <AppText weight="semiBold" style={{ fontSize: 12, lineHeight: 17, color: theme.text }}>
                   {testNotifBanner}
                 </AppText>
               </View>
-            )}
+            </AnimatedPresence>
           </View>
         </View>
 
@@ -784,14 +784,13 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                   {strings.soundEffectsDesc}
                 </AppText>
               </View>
-              <Switch
+              <ToggleSwitch
                 value={settings.soundEnabled}
                 onValueChange={(val) => {
                   void triggerNativeHaptic('selection', hapticsOn);
                   onUpdateSettings({ soundEnabled: val });
                 }}
-                trackColor={{ false: theme.border, true: theme.accent }}
-                thumbColor={theme.onAccent}
+                accessibilityLabel={strings.soundEffects}
               />
             </View>
 
@@ -840,15 +839,14 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                   {voiceSupported ? strings.bittyVoiceToggleDesc : strings.bittyVoiceIndonesianOnlyNotice}
                 </AppText>
               </View>
-              <Switch
+              <ToggleSwitch
                 value={voiceSupported && (settings.bittyVoiceEnabled ?? true)}
                 disabled={!voiceSupported}
                 onValueChange={(val) => {
                   if (!val) stopBittyVoice();
                   onUpdateSettings({ bittyVoiceEnabled: val });
                 }}
-                trackColor={{ false: theme.border, true: theme.accent }}
-                thumbColor={theme.onAccent}
+                accessibilityLabel={strings.bittyVoiceToggle}
               />
             </View>
 
@@ -864,11 +862,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                   {strings.hapticFeedbackDesc}
                 </AppText>
               </View>
-              <Switch
+              <ToggleSwitch
                 value={settings.hapticsEnabled}
                 onValueChange={(val) => onUpdateSettings({ hapticsEnabled: val })}
-                trackColor={{ false: theme.border, true: theme.accent }}
-                thumbColor={theme.onAccent}
+                accessibilityLabel={strings.hapticFeedback}
               />
             </View>
 
@@ -884,11 +881,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                   {strings.animationsToggleDesc}
                 </AppText>
               </View>
-              <Switch
+              <ToggleSwitch
                 value={settings.animationsEnabled}
                 onValueChange={(val) => onUpdateSettings({ animationsEnabled: val })}
-                trackColor={{ false: theme.border, true: theme.accent }}
-                thumbColor={theme.onAccent}
+                accessibilityLabel={strings.animationsToggle}
               />
             </View>
 
@@ -904,11 +900,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                   {strings.motivationalToggleDesc}
                 </AppText>
               </View>
-              <Switch
+              <ToggleSwitch
                 value={settings.motivationalMessagesEnabled}
                 onValueChange={(val) => onUpdateSettings({ motivationalMessagesEnabled: val })}
-                trackColor={{ false: theme.border, true: theme.accent }}
-                thumbColor={theme.onAccent}
+                accessibilityLabel={strings.motivationalToggle}
               />
             </View>
           </View>
@@ -1133,7 +1128,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
             </View>
           )}
 
-          {showResetConfirm && (
+          <AnimatedPresence visible={showResetConfirm} animationsEnabled={animOn}>
             <View style={[styles.groupCard, { backgroundColor: theme.bg, borderColor: theme.errorBorder }]}>
               <AppText weight="bold" style={{ fontSize: 13.5, color: theme.error }}>
                 {strings.resetDialogTitle}
@@ -1160,7 +1155,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                 </Pressable>
               </View>
             </View>
-          )}
+          </AnimatedPresence>
         </View>
 
         <View style={[styles.divider, { backgroundColor: theme.border }]} />

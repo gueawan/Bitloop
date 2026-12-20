@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -32,6 +33,7 @@ export const MainLoopWireframe: React.FC<MainLoopWireframeProps> = React.memo(
     const cursorOpacity = useSharedValue(1);
 
     useEffect(() => {
+      cancelAnimation(cursorOpacity);
       if (!animationsEnabled) {
         cursorOpacity.value = 1;
         return;
@@ -46,6 +48,9 @@ export const MainLoopWireframe: React.FC<MainLoopWireframeProps> = React.memo(
         -1,
         false
       );
+      return () => {
+        cancelAnimation(cursorOpacity);
+      };
     }, [animationsEnabled, cursorOpacity]);
 
     const cursorStyle = useAnimatedStyle(() => ({

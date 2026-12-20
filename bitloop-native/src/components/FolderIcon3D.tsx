@@ -7,7 +7,6 @@ import Animated, {
   useSharedValue,
   withDelay,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, {
@@ -30,33 +29,32 @@ interface FolderIcon3DProps {
   animationsEnabled?: boolean;
 }
 
+const EASE_OUT_EXPO_LIKE = Easing.bezier(0.22, 1, 0.36, 1);
+
 /**
- * True 3-Layer Sandwich 3D Folder Icon (Reanimated UI-thread GPU transforms only):
+ * Exact 1:1 native port of `../src/components/FolderIcon3D.tsx` + `../src/index.css:756-846`:
  * - Layer 1 (zIndex 1): Backplate + shadow
- * - Layer 2 (zIndex 2): Paper sheet tucked inside the pocket (physically slides UP
- *   out of the pocket on open and slides straight DOWN back inside the pocket on close)
- * - Layer 3 (zIndex 3): Front flap with bottom-edge perspective hinge (`rotateX`)
- *   tilting open while the paper emerges and settling shut after the paper lands inside.
+ * - Layer 2 (zIndex 2): Paper sheet tucked inside the pocket (`translateY: -10`, `opacity: 0` with 60ms delay on open)
+ * - Layer 3 (zIndex 3): Front flap hinged strictly from the BOTTOM lip (`transformOrigin: '50% 100%'`)
+ *   rotating `perspective(180) rotateX(-38deg)` over 460ms on open and settling over 360ms on close.
+ * - Outer motion group matches exact `folderIconBounceOpen` (460ms) & `folderIconBounceClose` (360ms).
  */
 export const FolderIcon3D: React.FC<FolderIcon3DProps> = React.memo(
   ({ variant, size = 50, isOpen = false, isEjected = false, animationsEnabled = true }) => {
     const activeOpen = isOpen || isEjected;
     const { theme } = useTheme();
 
-    // Whole-folder subtle squash & settle bounce
+    // Whole-folder squash & stretch bounce (`transformOrigin: '50% 85%'`)
     const bodyScaleX = useSharedValue(1);
     const bodyScaleY = useSharedValue(1);
     const bodyLiftY = useSharedValue(0);
 
-    // Layer 2: Inner paper sheet vertical pocket slide + handoff opacity
-    const paperY = useSharedValue(activeOpen ? -18 : 0);
-    const paperScale = useSharedValue(activeOpen ? 1.06 : 1);
+    // Layer 2: Inner paper sheet (`translateY: 0 <-> -10`, `opacity: 1 <-> 0`)
+    const paperY = useSharedValue(activeOpen ? -10 : 0);
     const paperOpacity = useSharedValue(activeOpen ? 0 : 1);
 
-    // Layer 3: Front flap hinge rotation (perspective + rotateX around bottom lip)
-    const flapRotateX = useSharedValue(activeOpen ? -24 : 0);
-    const flapScaleY = useSharedValue(activeOpen ? 0.88 : 1);
-    const flapShiftY = useSharedValue(activeOpen ? 2.5 : 0);
+    // Layer 3: Front flap hinged at bottom lip (`transformOrigin: '50% 100%'`)
+    const flapRotateX = useSharedValue(activeOpen ? -38 : 0);
 
     const prevOpenRef = useRef(activeOpen);
 
@@ -69,19 +67,13 @@ export const FolderIcon3D: React.FC<FolderIcon3DProps> = React.memo(
       cancelAnimation(bodyScaleY);
       cancelAnimation(bodyLiftY);
       cancelAnimation(paperY);
-      cancelAnimation(paperScale);
       cancelAnimation(paperOpacity);
       cancelAnimation(flapRotateX);
-      cancelAnimation(flapScaleY);
-      cancelAnimation(flapShiftY);
 
       if (!animationsEnabled) {
-        paperY.value = activeOpen ? -16 : 0;
-        paperScale.value = 1;
+        paperY.value = activeOpen ? -10 : 0;
         paperOpacity.value = activeOpen ? 0 : 1;
-        flapRotateX.value = activeOpen ? -22 : 0;
-        flapScaleY.value = activeOpen ? 0.9 : 1;
-        flapShiftY.value = activeOpen ? 2 : 0;
+        flapRotateX.value = activeOpen ? -38 : 0;
         bodyScaleX.value = 1;
         bodyScaleY.value = 1;
         bodyLiftY.value = 0;
@@ -89,70 +81,51 @@ export const FolderIcon3D: React.FC<FolderIcon3DProps> = React.memo(
       }
 
       if (activeOpen) {
-        // OPEN Stage 1 (0ms-140ms): Front flap tilts open while inner paper slides UP out of the pocket
-        flapRotateX.value = withTiming(-25, { duration: 130, easing: Easing.out(Easing.cubic) });
-        flapScaleY.value = withTiming(0.86, { duration: 130, easing: Easing.out(Easing.cubic) });
-        flapShiftY.value = withTiming(3, { duration: 130, easing: Easing.out(Easing.cubic) });
+        // Exact web `.folder-3d-ejected` choreography:
+        // Front flap tilts open from bottom lip over 460ms
+        flapRotateX.value = withTiming(-38, { duration: 460, easing: EASE_OUT_EXPO_LIKE });
 
-        paperOpacity.value = 1;
-        paperY.value = withTiming(-19, { duration: 135, easing: Easing.out(Easing.cubic) });
-        paperScale.value = withTiming(1.08, { duration: 135, easing: Easing.out(Easing.cubic) });
-        // Hand off smoothly to FolderPopup emerging paper at 105ms
-        paperOpacity.value = withDelay(105, withTiming(0, { duration: 45 }));
+        // Paper lifts -10px and fades out with 60ms stagger (matching FolderPopup launch)
+        paperY.value = withDelay(60, withTiming(-10, { duration: 460, easing: EASE_OUT_EXPO_LIKE }));
+        paperOpacity.value = withDelay(60, withTiming(0, { duration: 220, easing: Easing.out(Easing.quad) }));
 
+        // `folderIconBounceOpen` 460ms (0% -> 28% -> 64% -> 100%)
+        bodyLiftY.value = withSequence(
+          withTiming(-3, { duration: 129, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(1.5, { duration: 165, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(0, { duration: 166, easing: EASE_OUT_EXPO_LIKE })
+        );
         bodyScaleX.value = withSequence(
-          withTiming(0.95, { duration: 110, easing: Easing.out(Easing.cubic) }),
-          withSpring(1, { damping: 14, stiffness: 260 })
+          withTiming(0.95, { duration: 129, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(1.03, { duration: 165, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(1, { duration: 166, easing: EASE_OUT_EXPO_LIKE })
         );
         bodyScaleY.value = withSequence(
-          withTiming(1.06, { duration: 110, easing: Easing.out(Easing.cubic) }),
-          withSpring(1, { damping: 14, stiffness: 260 })
-        );
-        bodyLiftY.value = withSequence(
-          withTiming(-2.5, { duration: 110, easing: Easing.out(Easing.cubic) }),
-          withSpring(0, { damping: 14, stiffness: 260 })
+          withTiming(1.07, { duration: 129, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(0.97, { duration: 165, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(1, { duration: 166, easing: EASE_OUT_EXPO_LIKE })
         );
       } else {
-        // CLOSE Stage 2 (160ms-280ms): Catch paper above mouth, slide DOWN inside pocket behind front flap, close flap
-        paperY.value = -18;
-        paperScale.value = 1.06;
-        paperOpacity.value = 1;
-        paperY.value = withTiming(0, { duration: 135, easing: Easing.inOut(Easing.cubic) });
-        paperScale.value = withTiming(1, { duration: 135, easing: Easing.inOut(Easing.cubic) });
+        // Exact web close touchdown choreography (triggered at u <= 0.06):
+        paperY.value = withTiming(0, { duration: 360, easing: EASE_OUT_EXPO_LIKE });
+        paperOpacity.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) });
+        flapRotateX.value = withTiming(0, { duration: 360, easing: EASE_OUT_EXPO_LIKE });
 
-        flapRotateX.value = withDelay(
-          35,
-          withSpring(0, { damping: 16, stiffness: 280, mass: 0.8 })
+        // `folderIconBounceClose` 360ms (0% -> 34% -> 70% -> 100%)
+        bodyLiftY.value = withSequence(
+          withTiming(2.5, { duration: 122, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(-1.5, { duration: 130, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(0, { duration: 108, easing: EASE_OUT_EXPO_LIKE })
         );
-        flapScaleY.value = withDelay(
-          35,
-          withSpring(1, { damping: 16, stiffness: 280, mass: 0.8 })
+        bodyScaleX.value = withSequence(
+          withTiming(1.06, { duration: 122, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(0.98, { duration: 130, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(1, { duration: 108, easing: EASE_OUT_EXPO_LIKE })
         );
-        flapShiftY.value = withDelay(
-          35,
-          withSpring(0, { damping: 16, stiffness: 280, mass: 0.8 })
-        );
-
-        bodyScaleX.value = withDelay(
-          60,
-          withSequence(
-            withTiming(1.06, { duration: 95, easing: Easing.out(Easing.cubic) }),
-            withSpring(1, { damping: 14, stiffness: 260 })
-          )
-        );
-        bodyScaleY.value = withDelay(
-          60,
-          withSequence(
-            withTiming(0.92, { duration: 95, easing: Easing.out(Easing.cubic) }),
-            withSpring(1, { damping: 14, stiffness: 260 })
-          )
-        );
-        bodyLiftY.value = withDelay(
-          60,
-          withSequence(
-            withTiming(2, { duration: 95, easing: Easing.out(Easing.cubic) }),
-            withSpring(0, { damping: 14, stiffness: 260 })
-          )
+        bodyScaleY.value = withSequence(
+          withTiming(0.92, { duration: 122, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(1.03, { duration: 130, easing: EASE_OUT_EXPO_LIKE }),
+          withTiming(1, { duration: 108, easing: EASE_OUT_EXPO_LIKE })
         );
       }
     }, [
@@ -162,14 +135,12 @@ export const FolderIcon3D: React.FC<FolderIcon3DProps> = React.memo(
       bodyScaleY,
       bodyLiftY,
       paperY,
-      paperScale,
       paperOpacity,
       flapRotateX,
-      flapScaleY,
-      flapShiftY,
     ]);
 
     const bodyStyle = useAnimatedStyle(() => ({
+      transformOrigin: '50% 85%',
       transform: [
         { translateY: bodyLiftY.value },
         { scaleX: bodyScaleX.value },
@@ -178,17 +149,14 @@ export const FolderIcon3D: React.FC<FolderIcon3DProps> = React.memo(
     }));
 
     const paperStyle = useAnimatedStyle(() => ({
+      transformOrigin: '50% 100%',
       opacity: paperOpacity.value,
-      transform: [{ translateY: paperY.value }, { scale: paperScale.value }],
+      transform: [{ translateY: paperY.value }],
     }));
 
     const flapStyle = useAnimatedStyle(() => ({
-      transform: [
-        { perspective: 220 },
-        { translateY: flapShiftY.value },
-        { rotateX: `${flapRotateX.value}deg` },
-        { scaleY: flapScaleY.value },
-      ],
+      transformOrigin: '50% 100%',
+      transform: [{ perspective: 180 }, { rotateX: `${flapRotateX.value}deg` }],
     }));
 
     const backId = `folderBack_${variant}`;
@@ -203,7 +171,7 @@ export const FolderIcon3D: React.FC<FolderIcon3DProps> = React.memo(
             <Defs>
               <LinearGradient id={backId} x1="8" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
                 <Stop offset="0%" stopColor={theme.accentDepth} />
-                <Stop offset="100%" stopColor={theme.accent} stopOpacity={0.74} />
+                <Stop offset="100%" stopColor={theme.accent} stopOpacity={0.72} />
               </LinearGradient>
             </Defs>
             <Ellipse cx="32" cy="57.5" rx="21" ry="3.2" fill="#000000" fillOpacity={0.22} />
@@ -216,7 +184,7 @@ export const FolderIcon3D: React.FC<FolderIcon3DProps> = React.memo(
           </Svg>
         </View>
 
-        {/* LAYER 2 (zIndex 2): Paper Sheet Tucked Inside Pocket (slides UP out & DOWN back in) */}
+        {/* LAYER 2 (zIndex 2): Paper Sheet Tucked Inside Pocket */}
         <Animated.View
           style={[styles.layer, styles.layerPaper, paperStyle]}
           pointerEvents="none"
@@ -238,7 +206,7 @@ export const FolderIcon3D: React.FC<FolderIcon3DProps> = React.memo(
           </Svg>
         </Animated.View>
 
-        {/* LAYER 3 (zIndex 3): Front Flap with Perspective Hinge */}
+        {/* LAYER 3 (zIndex 3): Front Flap with Bottom-Lip Hinge (50% 100%) */}
         <Animated.View
           style={[styles.layer, styles.layerFlap, flapStyle]}
           pointerEvents="none"

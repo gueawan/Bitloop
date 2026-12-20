@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -30,9 +31,10 @@ import { triggerNativeHaptic } from '../services/audioService';
 import { AppText } from '../components/AppText';
 import { CrosshairGridBackdrop } from '../components/CrosshairGridBackdrop';
 import { LeagueEmblem } from '../components/LeagueEmblem';
+import { SlideUpSheet } from '../components/SlideUpSheet';
 import { TactilePressable } from '../components/TactileButton';
 import { UserAvatar } from '../components/UserAvatar';
-import { ClockIcon, RefreshIcon, TrophyIcon, ZapIcon } from '../components/Icons';
+import { ClockIcon, CloseIcon, FlameIcon, RefreshIcon, TrophyIcon, ZapIcon } from '../components/Icons';
 
 interface LeagueScreenProps {
   progress: UserProgress;
@@ -117,6 +119,11 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = React.memo(({ progress,
   const [refreshing, setRefreshing] = useState(false);
   const [isCachedFallback, setIsCachedFallback] = useState(false);
   const [hasPendingSync, setHasPendingSync] = useState(false);
+  const [selectedPlayer, setSelectedPlayer] = useState<{
+    player: RealLeaguePlayer;
+    rank: number;
+    isMe: boolean;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -461,14 +468,23 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = React.memo(({ progress,
                   entering={
                     animOn ? FadeInDown.delay(Math.min(idx * 35, 280)).duration(220) : undefined
                   }
-                  style={[
-                    styles.playerRow,
-                    {
-                      backgroundColor: isMe ? theme.accentSoft : theme.surface,
-                      borderColor: isMe ? theme.accent : theme.border,
-                    },
-                  ]}
                 >
+                  <Pressable
+                    onPress={() => {
+                      setSelectedPlayer({ player, rank, isMe });
+                      if (hapticsOn) {
+                        queueMicrotask(() => void triggerNativeHaptic('selection', true));
+                      }
+                    }}
+                    style={({ pressed }) => [
+                      styles.playerRow,
+                      {
+                        backgroundColor: isMe ? theme.accentSoft : theme.surface,
+                        borderColor: isMe ? theme.accent : theme.border,
+                        opacity: pressed ? 0.86 : 1,
+                      },
+                    ]}
+                  >
                   <RankMedalBadge
                     rank={rank}
                     isMe={isMe}
@@ -513,6 +529,7 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = React.memo(({ progress,
                       {player.xp} XP
                     </AppText>
                   </View>
+                  </Pressable>
                 </Animated.View>
               </React.Fragment>
             );
@@ -556,6 +573,86 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = React.memo(({ progress,
           )}
         </View>
       )}
+
+      {/* Tappable Competitor Profile SlideUpSheet (1:1 CompetitionScreen.tsx) */}
+      <SlideUpSheet
+        visible={Boolean(selectedPlayer)}
+        onClose={() => setSelectedPlayer(null)}
+        animationsEnabled={animOn}
+        maxHeightRatio={0.55}
+      >
+        {selectedPlayer ? (
+          <View style={styles.playerSheetBody}>
+            <View style={styles.playerSheetHeader}>
+              <View style={styles.playerSheetIdentity}>
+                <UserAvatar
+                  config={parseCompactAvatarId(
+                    selectedPlayer.player.avatarId,
+                    selectedPlayer.player.playerId
+                  )}
+                  shape="squircle"
+                  size={56}
+                />
+                <View style={styles.flexOne}>
+                  <View style={styles.nameBadgeRow}>
+                    <AppText weight="extraBold" style={{ fontSize: 17, color: theme.text }} numberOfLines={1}>
+                      {selectedPlayer.player.name}
+                    </AppText>
+                    {selectedPlayer.isMe && (
+                      <View style={[styles.youPill, { backgroundColor: theme.accent }]}>
+                        <AppText weight="extraBold" style={[styles.youPillText, { color: theme.onAccent }]}>
+                          {strings.leagueYouBadge.toUpperCase()}
+                        </AppText>
+                      </View>
+                    )}
+                  </View>
+                  <AppText weight="medium" style={{ fontSize: 12.5, color: theme.textMuted }}>
+                    @{selectedPlayer.player.username}
+                  </AppText>
+                </View>
+              </View>
+              <Pressable
+                onPress={() => setSelectedPlayer(null)}
+                style={[styles.sheetCloseBtn, { backgroundColor: theme.bg, borderColor: theme.border }]}
+              >
+                <CloseIcon size={18} color={theme.text} />
+              </Pressable>
+            </View>
+
+            <View style={styles.playerStatsRow}>
+              <View style={[styles.playerStatTile, { backgroundColor: theme.bg, borderColor: theme.border }]}>
+                <LeagueEmblem tier={tierId} size={22} active />
+                <AppText weight="extraBold" tabular style={{ fontSize: 15, color: theme.text }}>
+                  #{selectedPlayer.rank}
+                </AppText>
+                <AppText weight="medium" style={{ fontSize: 11, color: theme.textMuted }}>
+                  {currentTierName}
+                </AppText>
+              </View>
+
+              <View style={[styles.playerStatTile, { backgroundColor: theme.bg, borderColor: theme.border }]}>
+                <ZapIcon size={20} color={theme.accent} />
+                <AppText weight="extraBold" tabular style={{ fontSize: 15, color: theme.accent }}>
+                  {selectedPlayer.player.xp}
+                </AppText>
+                <AppText weight="medium" style={{ fontSize: 11, color: theme.textMuted }}>
+                  {locale === 'id' ? 'XP Minggu Ini' : 'Weekly XP'}
+                </AppText>
+              </View>
+
+              <View style={[styles.playerStatTile, { backgroundColor: theme.bg, borderColor: theme.border }]}>
+                <FlameIcon size={20} color={theme.warning} />
+                <AppText weight="extraBold" tabular style={{ fontSize: 15, color: theme.text }}>
+                  {selectedPlayer.player.streak ?? 0}d
+                </AppText>
+                <AppText weight="medium" style={{ fontSize: 11, color: theme.textMuted }}>
+                  {strings.streak}
+                </AppText>
+              </View>
+            </View>
+          </View>
+        ) : null}
+      </SlideUpSheet>
     </ScrollView>
   );
 });
@@ -705,4 +802,43 @@ const styles = StyleSheet.create({
   playerUser: { fontSize: 11.5, marginTop: 1 },
   xpInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   playerXp: { fontSize: 13 },
+  playerSheetBody: {
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    paddingBottom: 22,
+    gap: 16,
+  },
+  playerSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  playerSheetIdentity: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  sheetCloseBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playerStatsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  playerStatTile: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    gap: 4,
+  },
 });

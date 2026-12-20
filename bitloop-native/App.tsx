@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
+  runOnJS,
+  SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -109,65 +112,250 @@ const TAB_INDEX_MAP: Record<MainTabId, number> = {
 };
 
 /**
- * Zero-ghosting pre-mounted GPU tab pane:
- * - Outgoing tab hides INSTANTLY (`opacity = 0`, `zIndex = 0`, `pointerEvents = 'none'`)
- *   so two ScrollViews NEVER transparently crossfade/ghost on top of each other.
- * - Incoming tab plays a crisp directional micro-slide (`translateX: +/-14 -> 0` + `opacity: 0 -> 1`,
- *   165ms, `Easing.out(Easing.cubic)`) with `renderToHardwareTextureAndroid`.
+ * Zero-stall UI-thread tab pane replicating `../src/index.css` `.animate-tab-switch`
+ * (`tabSwitchIn`: `opacity: 0 -> 1`, `translateY: 6 -> 0`, `190ms`, `Easing.out(Easing.cubic)`):
+ * - Visibility and enter motion are driven 100% on the UI thread from `activeTabIdxSv` & `tabEnterSv`
+ *   (no `[active]` worklet recreation, no `display: 'none'` layout teardown).
+ * - Strict `React.memo` keeps all 4 child screens completely untouched (0ms JS render work on tab switch).
  */
 const AnimatedTabPane: React.FC<{
-  active: boolean;
-  slideDirection: number; // +1 sliding in from right, -1 sliding in from left
-  animationsEnabled: boolean;
+  tabIndex: number;
+  isPointerActive: boolean;
+  activeTabIdxSv: SharedValue<number>;
+  tabEnterSv: SharedValue<number>;
   children: React.ReactNode;
-}> = React.memo(({ active, slideDirection, animationsEnabled, children }) => {
-  const opacity = useSharedValue(active ? 1 : 0);
-  const translateX = useSharedValue(0);
-  const prevActiveRef = useRef(active);
+}> = React.memo(
+  ({ tabIndex, isPointerActive, activeTabIdxSv, tabEnterSv, children }) => {
+    const animStyle = useAnimatedStyle(() => {
+      const isMe = activeTabIdxSv.value === tabIndex;
+      if (!isMe) {
+        return {
+          opacity: 0,
+          zIndex: 0,
+          transform: [{ translateY: 0 }],
+        };
+      }
+      const p = tabEnterSv.value;
+      return {
+        opacity: p,
+        zIndex: 2,
+        transform: [{ translateY: (1 - p) * 6 }],
+      };
+    });
+
+    return (
+      <Animated.View
+        pointerEvents={isPointerActive ? 'auto' : 'none'}
+        collapsable={false}
+        style={[styles.tabPaneAbsolute, animStyle]}
+      >
+        {children}
+      </Animated.View>
+    );
+  },
+  (prev, next) =>
+    prev.isPointerActive === next.isPointerActive &&
+    prev.children === next.children
+);
+
+/**
+ * Isolated tab navigator shell that holds `activeTab` state locally so tapping a tab NEVER
+ * re-renders `BitloopRootShell`, `OverlayPortalProvider`, `AppBackground`, `HomeScreen`,
+ * `LearnScreen`, `LeagueScreen`, or `ProfileSettingsScreen`.
+ */
+const TabNavigatorShell: React.FC<{
+  homeEl: React.ReactNode;
+  learnEl: React.ReactNode;
+  leagueEl: React.ReactNode;
+  profileEl: React.ReactNode;
+  avatar: AvatarConfig;
+  hasUnjoinedLeague: boolean;
+  hapticsEnabled: boolean;
+  animationsEnabled: boolean;
+  navLabels: Record<MainTabId, string>;
+  onMeasureNavRects: (rects: BottomNavTourRects) => void;
+  onRegisterTourTarget: (targetId: string, node: React.ComponentRef<typeof View> | null) => void;
+  tabControllerRef: React.MutableRefObject<{
+    selectTab: (tab: MainTabId) => void;
+    getActiveTab: () => MainTabId;
+  } | null>;
+}> = React.memo(
+  ({
+    homeEl,
+    learnEl,
+    leagueEl,
+    profileEl,
+    avatar,
+    hasUnjoinedLeague,
+    hapticsEnabled,
+    animationsEnabled,
+    navLabels,
+    onMeasureNavRects,
+    onRegisterTourTarget,
+    tabControllerRef,
+  }) => {
+    const [activeTab, setActiveTab] = useState<MainTabId>('home');
+    const activeTabRef = useRef<MainTabId>('home');
+    const activeTabIdxSv = useSharedValue(0);
+    const tabEnterSv = useSharedValue(1);
+    const animOnRef = useRef(animationsEnabled);
+    animOnRef.current = animationsEnabled;
+
+    const selectTab = useCallback(
+      (nextTab: MainTabId) => {
+        if (activeTabRef.current === nextTab) return;
+        const nextIdx = TAB_INDEX_MAP[nextTab];
+        activeTabRef.current = nextTab;
+
+        // Fire UI-thread screen enter + BottomNav pill slide synchronously at T=0ms
+        cancelAnimation(tabEnterSv);
+        activeTabIdxSv.value = nextIdx;
+        if (animOnRef.current) {
+          tabEnterSv.value = 0;
+          tabEnterSv.value = withTiming(1, {
+            duration: 190,
+            easing: Easing.out(Easing.cubic),
+          });
+        } else {
+          tabEnterSv.value = 1;
+        }
+
+        setActiveTab(nextTab);
+      },
+      [activeTabIdxSv, tabEnterSv]
+    );
+
+    tabControllerRef.current = {
+      selectTab,
+      getActiveTab: () => activeTabRef.current,
+    };
+
+    return (
+      <>
+        <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeRoot}>
+          <View style={styles.tabsHost}>
+            <AnimatedTabPane
+              tabIndex={0}
+              isPointerActive={activeTab === 'home'}
+              activeTabIdxSv={activeTabIdxSv}
+              tabEnterSv={tabEnterSv}
+            >
+              {homeEl}
+            </AnimatedTabPane>
+
+            <AnimatedTabPane
+              tabIndex={1}
+              isPointerActive={activeTab === 'learn'}
+              activeTabIdxSv={activeTabIdxSv}
+              tabEnterSv={tabEnterSv}
+            >
+              {learnEl}
+            </AnimatedTabPane>
+
+            <AnimatedTabPane
+              tabIndex={2}
+              isPointerActive={activeTab === 'league'}
+              activeTabIdxSv={activeTabIdxSv}
+              tabEnterSv={tabEnterSv}
+            >
+              {leagueEl}
+            </AnimatedTabPane>
+
+            <AnimatedTabPane
+              tabIndex={3}
+              isPointerActive={activeTab === 'profile'}
+              activeTabIdxSv={activeTabIdxSv}
+              tabEnterSv={tabEnterSv}
+            >
+              {profileEl}
+            </AnimatedTabPane>
+          </View>
+        </SafeAreaView>
+
+        <BottomTabBar
+          activeTab={activeTab}
+          activeTabIndexSv={activeTabIdxSv}
+          onSelectTab={selectTab}
+          avatar={avatar}
+          hasUnjoinedLeague={hasUnjoinedLeague}
+          hapticsEnabled={hapticsEnabled}
+          animationsEnabled={animationsEnabled}
+          onMeasureNavRects={onMeasureNavRects}
+          onRegisterTourTarget={onRegisterTourTarget}
+          labels={navLabels}
+        />
+      </>
+    );
+  }
+);
+
+/**
+ * Smooth GPU Lesson/Quiz screen shell (160ms enter / 140ms exit: opacity + subtle 6px translateY).
+ */
+const LessonTransitionShell: React.FC<{
+  visible: boolean;
+  animationsEnabled: boolean;
+  backgroundColor: string;
+  onExited: () => void;
+  children: React.ReactNode;
+}> = ({ visible, animationsEnabled, backgroundColor, onExited, children }) => {
+  const progress = useSharedValue(0);
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
+  const finishExit = useCallback(() => {
+    onExitedRef.current();
+  }, []);
+  const safetyRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const wasActive = prevActiveRef.current;
-    prevActiveRef.current = active;
-    if (wasActive === active) return;
-
-    if (!active) {
-      // Instantly hide outgoing tab — ZERO ghost overlap
-      opacity.value = 0;
-      translateX.value = 0;
-      return;
+    if (safetyRef.current) {
+      clearTimeout(safetyRef.current);
+      safetyRef.current = null;
     }
+    cancelAnimation(progress);
 
-    if (animationsEnabled) {
-      opacity.value = 0;
-      translateX.value = slideDirection * 14;
-      opacity.value = withTiming(1, { duration: 165, easing: Easing.out(Easing.cubic) });
-      translateX.value = withTiming(0, { duration: 170, easing: Easing.out(Easing.cubic) });
+    if (visible) {
+      if (!animationsEnabled) {
+        progress.value = 1;
+        return;
+      }
+      progress.value = 0;
+      progress.value = withTiming(1, { duration: 165, easing: Easing.out(Easing.cubic) });
     } else {
-      opacity.value = 1;
-      translateX.value = 0;
+      if (!animationsEnabled) {
+        progress.value = 0;
+        finishExit();
+        return;
+      }
+      progress.value = withTiming(
+        0,
+        { duration: 140, easing: Easing.in(Easing.quad) },
+        (finished) => {
+          if (finished) runOnJS(finishExit)();
+        }
+      );
+      safetyRef.current = setTimeout(finishExit, 180);
     }
-  }, [active, slideDirection, animationsEnabled, opacity, translateX]);
+
+    return () => {
+      if (safetyRef.current) clearTimeout(safetyRef.current);
+    };
+  }, [visible, animationsEnabled, progress, finishExit]);
 
   const animStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateX: translateX.value }],
+    opacity: progress.value,
+    transform: [{ translateY: (1 - progress.value) * 6 }],
   }));
 
   return (
     <Animated.View
-      pointerEvents={active ? 'auto' : 'none'}
-      renderToHardwareTextureAndroid
-      collapsable={false}
-      style={[
-        styles.tabPaneAbsolute,
-        { zIndex: active ? 2 : 0 },
-        animStyle,
-      ]}
+      pointerEvents={visible ? 'auto' : 'none'}
+      style={[styles.lessonOverlay, { backgroundColor }, animStyle]}
     >
       {children}
     </Animated.View>
   );
-});
+};
 
 function BitloopRootShell({
   progress,
@@ -188,18 +376,17 @@ function BitloopRootShell({
 }) {
   const { theme } = useTheme();
   const catalog = useMemo(() => getCourseCatalog(), []);
-  const [activeTab, setActiveTab] = useState<MainTabId>('home');
-  const [tabSlideDir, setTabSlideDir] = useState<number>(1);
+  const tabControllerRef = useRef<{
+    selectTab: (tab: MainTabId) => void;
+    getActiveTab: () => MainTabId;
+  } | null>(null);
+
   const handleSelectTab = useCallback((nextTab: MainTabId) => {
-    setActiveTab((prevTab) => {
-      if (prevTab !== nextTab) {
-        setTabSlideDir(TAB_INDEX_MAP[nextTab] >= TAB_INDEX_MAP[prevTab] ? 1 : -1);
-      }
-      return nextTab;
-    });
+    tabControllerRef.current?.selectTab(nextTab);
   }, []);
   const [profileInitialModal, setProfileInitialModal] = useState<'import' | null>(null);
   const [lessonSession, setLessonSession] = useState<ActiveLessonSession | null>(null);
+  const [lessonVisible, setLessonVisible] = useState(false);
   const [shopState, setShopState] = useState<{ open: boolean; mode: ResourceModalMode }>({
     open: false,
     mode: 'shop',
@@ -315,17 +502,17 @@ function BitloopRootShell({
       }
       if (lessonSession) {
         stopBittyVoice();
-        setLessonSession(null);
+        setLessonVisible(false);
         return true;
       }
-      if (!showOnboarding && activeTab !== 'home') {
+      if (!showOnboarding && tabControllerRef.current && tabControllerRef.current.getActiveTab() !== 'home') {
         handleSelectTab('home');
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [tourOpen, shopState.open, lessonSession, showOnboarding, activeTab, handleSelectTab]);
+  }, [tourOpen, shopState.open, lessonSession, showOnboarding, handleSelectTab]);
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
@@ -360,13 +547,14 @@ function BitloopRootShell({
     const firstLesson = firstUnit?.lessons[0];
     if (firstUnit && firstLesson) {
       setLessonSession({ course, unit: firstUnit, lesson: firstLesson, isRefillMode: true });
+      setLessonVisible(true);
     }
   }, [progress.activeCourseId]);
 
   const handleContinueCourse = useCallback(async () => {
     const course = await loadCourseById(progress.activeCourseId);
     if (!course) {
-      setActiveTab('learn');
+      handleSelectTab('learn');
       return;
     }
 
@@ -387,12 +575,13 @@ function BitloopRootShell({
             lesson: candidateLesson,
             isRefillMode: false,
           });
+          setLessonVisible(true);
           return;
         }
       }
     }
-    setActiveTab('learn');
-  }, [progress.activeCourseId, progress.completedLessonIds, progress.hearts]);
+    handleSelectTab('learn');
+  }, [progress.activeCourseId, progress.completedLessonIds, progress.hearts, handleSelectTab]);
 
   const handleSelectCourseAndLearn = useCallback(
     (courseId: string) => {
@@ -445,6 +634,7 @@ function BitloopRootShell({
             perfectLessons:
               prevStats.perfectLessons + (result.accuracyPercent === 100 ? 1 : 0),
             noClueLessons: prevStats.noClueLessons + (!result.usedAnyClue ? 1 : 0),
+            sandboxRuns: (prevStats.sandboxRuns ?? 0) + (result.sandboxRuns ?? 0),
             todayLessonsCount: (isSameDay ? prevStats.todayLessonsCount : 0) + 1,
             todayDateKey: todayKey,
           },
@@ -602,15 +792,175 @@ function BitloopRootShell({
   const handleStartLesson = useCallback(
     (course: Course, unit: Unit, lesson: Lesson, isRefillMode: boolean) => {
       setLessonSession({ course, unit, lesson, isRefillMode });
+      setLessonVisible(true);
     },
     []
   );
+
+  const handleRequestExitLesson = useCallback(() => {
+    stopBittyVoice();
+    setLessonVisible(false);
+  }, []);
+
+  const handleLessonExited = useCallback(() => {
+    setLessonSession(null);
+  }, []);
 
   const handleClaimChest = useCallback(
     (unitId: string) => {
       onChangeProgress((prev) => claimUnitBonusChest(prev, unitId).nextProgress);
     },
     [onChangeProgress]
+  );
+
+  const handleContinueCourseVoid = useCallback(() => {
+    void handleContinueCourse();
+  }, [handleContinueCourse]);
+
+  const handleOpenDefaultShop = useCallback(() => {
+    handleOpenResourceShop('shop');
+  }, [handleOpenResourceShop]);
+
+  const handleCloseShop = useCallback(() => {
+    setShopState((prev) => ({ ...prev, open: false }));
+  }, []);
+
+  const handleStartRefillVoid = useCallback(() => {
+    void handleStartRefillFromShop();
+  }, [handleStartRefillFromShop]);
+
+  const handleClearProfileInitialModal = useCallback(() => {
+    setProfileInitialModal(null);
+  }, []);
+
+  const handleRestoredProgress = useCallback(
+    (restored: UserProgress) => {
+      onChangeProgress(() => restored);
+    },
+    [onChangeProgress]
+  );
+
+  const handleRecordCheatSheetRead = useCallback(() => {
+    onChangeProgress((prev) => {
+      const prevStats = prev.missionStats ?? {
+        perfectLessons: 0,
+        noClueLessons: 0,
+        cheatSheetsRead: 0,
+        sandboxRuns: 0,
+        dailyGoalStreak: 0,
+        lastDailyGoalDate: null,
+        todayLessonsCount: 0,
+        todayDateKey: null,
+      };
+      return {
+        ...prev,
+        missionStats: {
+          ...prevStats,
+          cheatSheetsRead: (prevStats.cheatSheetsRead ?? 0) + 1,
+        },
+      };
+    });
+  }, [onChangeProgress]);
+
+  const handleCloseTour = useCallback(() => {
+    setTourOpen(false);
+  }, []);
+
+  const navLabels = useMemo(
+    () => ({
+      home: strings.navHome,
+      learn: strings.navLearn,
+      league: strings.navCompetition,
+      profile: strings.navAccount,
+    }),
+    [strings.navHome, strings.navLearn, strings.navCompetition, strings.navAccount]
+  );
+
+  const isTabTreeActive = !lessonSession;
+
+  // Keep all 4 screen elements 100% referentially stable across tab switches (ZERO screen re-renders on tab tap!)
+  const homeScreenEl = useMemo(
+    () => (
+      <HomeScreen
+        progress={progress}
+        catalog={catalog}
+        onContinueCourse={handleContinueCourseVoid}
+        onSelectCourse={handleSelectCourseAndLearn}
+        onOpenImportProgress={handleOpenImportProgress}
+        onOpenResourceShop={handleOpenDefaultShop}
+        onStartTour={handleStartTour}
+        onRegisterTourTarget={registerTourTarget}
+        onToggleBittyVoice={handleToggleBittyVoice}
+        onRefreshSync={handleRefreshSync}
+        onRecordCheatSheetRead={handleRecordCheatSheetRead}
+        isActive={isTabTreeActive}
+      />
+    ),
+    [
+      progress,
+      catalog,
+      handleContinueCourseVoid,
+      handleSelectCourseAndLearn,
+      handleOpenImportProgress,
+      handleOpenDefaultShop,
+      handleStartTour,
+      registerTourTarget,
+      handleToggleBittyVoice,
+      handleRefreshSync,
+      handleRecordCheatSheetRead,
+      isTabTreeActive,
+    ]
+  );
+
+  const learnScreenEl = useMemo(
+    () => (
+      <LearnScreen
+        progress={progress}
+        catalog={catalog}
+        onBack={handleBackToHome}
+        onOpenResourceShop={handleOpenResourceShop}
+        onStartLesson={handleStartLesson}
+        onClaimChest={handleClaimChest}
+        isActive={isTabTreeActive}
+      />
+    ),
+    [progress, catalog, handleBackToHome, handleOpenResourceShop, handleStartLesson, handleClaimChest, isTabTreeActive]
+  );
+
+  const leagueScreenEl = useMemo(
+    () => <LeagueScreen progress={progress} onJoinLeague={handleJoinLeague} />,
+    [progress, handleJoinLeague]
+  );
+
+  const profileScreenEl = useMemo(
+    () => (
+      <ProfileSettingsScreen
+        progress={progress}
+        catalog={catalog}
+        initialModal={profileInitialModal}
+        onClearInitialModal={handleClearProfileInitialModal}
+        onSelectCourse={handleSelectCourseAndLearn}
+        onUpdateSettings={handleUpdateSettings}
+        onUpdateProfile={handleUpdateProfile}
+        onClaimAchievementBonus={handleClaimAchievementBonus}
+        onRestoredProgress={handleRestoredProgress}
+        onResetProgress={onResetProgress}
+        onWipeData={onWipeData}
+      />
+    ),
+    [
+      progress,
+      catalog,
+      profileInitialModal,
+      handleClearProfileInitialModal,
+      handleSelectCourseAndLearn,
+      handleUpdateSettings,
+      handleUpdateProfile,
+      handleClaimAchievementBonus,
+      handleRestoredProgress,
+      onResetProgress,
+      onWipeData,
+    ]
   );
 
   // 1. Onboarding Flow (over fixed AppBackground + OverlayPortal)
@@ -640,48 +990,7 @@ function BitloopRootShell({
     );
   }
 
-  // 2. Full-Screen Interactive Lesson Overlay (with OverlayPortal so CheatSheetModal works smoothly)
-  if (lessonSession) {
-    return (
-      <View
-        ref={rootContainerRef}
-        collapsable={false}
-        style={[styles.flexOne, { backgroundColor: theme.bg }]}
-        onLayout={onReadyLayout}
-      >
-        <OverlayPortalProvider rootRef={rootContainerRef}>
-          <StatusBar style={theme.brightness === 'dark' ? 'light' : 'dark'} />
-          <LessonScreen
-            course={lessonSession.course}
-            unit={lessonSession.unit}
-            lesson={lessonSession.lesson}
-            progress={progress}
-            isRefillMode={lessonSession.isRefillMode}
-            onUpdateHearts={(nextHearts) =>
-              onChangeProgress((prev) => ({
-                ...prev,
-                hearts: nextHearts,
-                lastHeartRegenAt:
-                  nextHearts < prev.maxHearts
-                    ? prev.lastHeartRegenAt ?? Date.now()
-                    : null,
-              }))
-            }
-            onConsumeClue={() =>
-              onChangeProgress((prev) => ({
-                ...prev,
-                clues: Math.max(0, prev.clues - 1),
-              }))
-            }
-            onCompleteLesson={handleCompleteLesson}
-            onExit={() => setLessonSession(null)}
-          />
-        </OverlayPortalProvider>
-      </View>
-    );
-  }
-
-  // 3. Main 4-Tab Native App: Single fixed root AppBackground + Root OverlayPortal + Zero-Ghosting Tabs
+  // 2. Main 4-Tab Native App + Smooth GPU Lesson Overlay (zero hard cut on lesson enter/exit)
   return (
     <View
       ref={rootContainerRef}
@@ -693,73 +1002,56 @@ function BitloopRootShell({
         <AppBackground />
         <StatusBar style={theme.brightness === 'dark' ? 'light' : 'dark'} />
 
-        <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeRoot}>
-          <View style={styles.tabsHost}>
-            <AnimatedTabPane active={activeTab === 'home'} slideDirection={tabSlideDir} animationsEnabled={animOn}>
-              <HomeScreen
-                progress={progress}
-                catalog={catalog}
-                onContinueCourse={() => void handleContinueCourse()}
-                onSelectCourse={handleSelectCourseAndLearn}
-                onOpenImportProgress={handleOpenImportProgress}
-                onOpenResourceShop={() => handleOpenResourceShop('shop')}
-                onStartTour={handleStartTour}
-                onRegisterTourTarget={registerTourTarget}
-                onToggleBittyVoice={handleToggleBittyVoice}
-                onRefreshSync={handleRefreshSync}
-              />
-            </AnimatedTabPane>
-
-            <AnimatedTabPane active={activeTab === 'learn'} slideDirection={tabSlideDir} animationsEnabled={animOn}>
-              <LearnScreen
-                progress={progress}
-                catalog={catalog}
-                onBack={handleBackToHome}
-                onOpenResourceShop={handleOpenResourceShop}
-                onStartLesson={handleStartLesson}
-                onClaimChest={handleClaimChest}
-              />
-            </AnimatedTabPane>
-
-            <AnimatedTabPane active={activeTab === 'league'} slideDirection={tabSlideDir} animationsEnabled={animOn}>
-              <LeagueScreen progress={progress} onJoinLeague={handleJoinLeague} />
-            </AnimatedTabPane>
-
-            <AnimatedTabPane active={activeTab === 'profile'} slideDirection={tabSlideDir} animationsEnabled={animOn}>
-              <ProfileSettingsScreen
-                progress={progress}
-                catalog={catalog}
-                initialModal={profileInitialModal}
-                onClearInitialModal={() => setProfileInitialModal(null)}
-                onSelectCourse={handleSelectCourseAndLearn}
-                onUpdateSettings={handleUpdateSettings}
-                onUpdateProfile={handleUpdateProfile}
-                onClaimAchievementBonus={handleClaimAchievementBonus}
-                onRestoredProgress={(restored) => onChangeProgress(() => restored)}
-                onResetProgress={onResetProgress}
-                onWipeData={onWipeData}
-              />
-            </AnimatedTabPane>
-          </View>
-        </SafeAreaView>
-
-        {/* Centered Floating Pill Bottom Nav — direct child of rootContainerRef for 0px tour drift */}
-        <BottomTabBar
-          activeTab={activeTab}
-          onSelectTab={handleSelectTab}
+        <TabNavigatorShell
+          homeEl={homeScreenEl}
+          learnEl={learnScreenEl}
+          leagueEl={leagueScreenEl}
+          profileEl={profileScreenEl}
           avatar={progress.profile.avatar}
           hasUnjoinedLeague={!progress.league.joined}
           hapticsEnabled={progress.settings.hapticsEnabled}
           animationsEnabled={progress.settings.animationsEnabled}
+          navLabels={navLabels}
           onMeasureNavRects={handleMeasureNavRects}
           onRegisterTourTarget={registerTourTarget}
-          labels={{
-            home: strings.navHome,
-            learn: strings.navLearn,
-            league: strings.navCompetition,
-            profile: strings.navAccount,
-          }}
+          tabControllerRef={tabControllerRef}
         />
+
+        {/* Smooth GPU Enter/Exit Full-Screen Lesson/Quiz Overlay */}
+        {lessonSession ? (
+          <LessonTransitionShell
+            visible={lessonVisible}
+            animationsEnabled={animOn}
+            backgroundColor={theme.bg}
+            onExited={handleLessonExited}
+          >
+            <LessonScreen
+              course={lessonSession.course}
+              unit={lessonSession.unit}
+              lesson={lessonSession.lesson}
+              progress={progress}
+              isRefillMode={lessonSession.isRefillMode}
+              onUpdateHearts={(nextHearts) =>
+                onChangeProgress((prev) => ({
+                  ...prev,
+                  hearts: nextHearts,
+                  lastHeartRegenAt:
+                    nextHearts < prev.maxHearts
+                      ? prev.lastHeartRegenAt ?? Date.now()
+                      : null,
+                }))
+              }
+              onConsumeClue={() =>
+                onChangeProgress((prev) => ({
+                  ...prev,
+                  clues: Math.max(0, prev.clues - 1),
+                }))
+              }
+              onCompleteLesson={handleCompleteLesson}
+              onExit={handleRequestExitLesson}
+            />
+          </LessonTransitionShell>
+        ) : null}
 
         {/* Shared Slide-Up Resource Shop & PLN Redeem Token Sheet */}
         <ResourceShopSheet
@@ -770,8 +1062,8 @@ function BitloopRootShell({
           onExchangeHeart={handleExchangeHeart}
           onExchangeClue={handleExchangeClue}
           onApplyRedeemReward={handleApplyRedeemReward}
-          onStartRefillPractice={() => void handleStartRefillFromShop()}
-          onClose={() => setShopState((prev) => ({ ...prev, open: false }))}
+          onStartRefillPractice={handleStartRefillVoid}
+          onClose={handleCloseShop}
         />
 
         {/* Exact 6-Step Root-Relative Spotlight Guided Tour (`1/6` to `6/6`) */}
@@ -782,8 +1074,8 @@ function BitloopRootShell({
           strings={strings}
           hapticsEnabled={progress.settings.hapticsEnabled}
           animationsEnabled={progress.settings.animationsEnabled}
-          onComplete={() => setTourOpen(false)}
-          onSkip={() => setTourOpen(false)}
+          onComplete={handleCloseTour}
+          onSkip={handleCloseTour}
         />
       </OverlayPortalProvider>
     </View>
@@ -980,5 +1272,13 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     overflow: 'hidden',
+  },
+  lessonOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 90,
   },
 });

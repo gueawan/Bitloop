@@ -6,9 +6,9 @@ import {
   View,
 } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   FadeInDown,
-  ZoomIn,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -34,6 +34,7 @@ import {
   isUnitChestUnlocked,
   isUnitUnlocked,
 } from '../utils/lessonEngine';
+import { AnimatedPresence } from '../components/AnimatedPresence';
 import { AppText } from '../components/AppText';
 import { BittyMascot } from '../components/BittyMascot';
 import { CheatSheetModal } from '../components/CheatSheetModal';
@@ -63,6 +64,7 @@ interface LearnScreenProps {
   onOpenResourceShop: (mode?: 'shop' | 'hearts_depleted') => void;
   onStartLesson: (course: Course, unit: Unit, lesson: Lesson, isRefillMode: boolean) => void;
   onClaimChest: (unitId: string) => void;
+  isActive?: boolean;
 }
 
 const SECTION_SIZE = 4;
@@ -182,6 +184,7 @@ const FloatingStartCallout: React.FC<{
   const bobY = useSharedValue(0);
 
   useEffect(() => {
+    cancelAnimation(bobY);
     if (!animationsEnabled) {
       bobY.value = 0;
       return;
@@ -194,6 +197,9 @@ const FloatingStartCallout: React.FC<{
       -1,
       true
     );
+    return () => {
+      cancelAnimation(bobY);
+    };
   }, [animationsEnabled, bobY]);
 
   const animStyle = useAnimatedStyle(() => ({
@@ -306,12 +312,18 @@ const UnitBittyFloating: React.FC<{
           side === 'right' ? styles.unitBittyRight : styles.unitBittyLeft,
         ]}
       >
-        {tip && (
+        <AnimatedPresence
+          visible={Boolean(tip)}
+          animationsEnabled={animationsEnabled}
+          pointerEvents="none"
+          style={[
+            styles.unitBittyTipWrap,
+            side === 'right' ? styles.unitBittyTipRight : styles.unitBittyTipLeft,
+          ]}
+        >
           <View
-            pointerEvents="none"
             style={[
               styles.unitBittyTip,
-              side === 'right' ? styles.unitBittyTipRight : styles.unitBittyTipLeft,
               { backgroundColor: theme.surface, borderColor: theme.border },
             ]}
           >
@@ -322,7 +334,7 @@ const UnitBittyFloating: React.FC<{
               {tip}
             </AppText>
           </View>
-        )}
+        </AnimatedPresence>
         <Animated.View style={btnBounceStyle}>
           <Pressable
             onPress={handleTap}
@@ -372,12 +384,14 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
   onOpenResourceShop,
   onStartLesson,
   onClaimChest,
+  isActive = true,
 }) => {
   const { theme } = useTheme();
   const locale = progress.settings.locale;
   const strings = useMemo(() => getStrings(locale), [locale]);
   const hapticsOn = progress.settings.hapticsEnabled;
   const animOn = progress.settings.animationsEnabled;
+  const idleAnimOn = animOn && isActive;
   const codeFontSizePx = resolveCodeFontNumericSize(progress.settings.codeFontSize);
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -837,7 +851,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                     learnerName={progress.profile.displayName || strings.motivationalFallbackName}
                     celebrating={justClaimedChestId === unit.id}
                     hapticsEnabled={hapticsOn}
-                    animationsEnabled={animOn}
+                    animationsEnabled={idleAnimOn}
                   />
 
                   <View style={styles.pathColumn}>
@@ -991,7 +1005,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                                   : strings.startNodeCallout
                               }
                               strokeColor={ringColor}
-                              animationsEnabled={animOn}
+                              animationsEnabled={idleAnimOn}
                             />
                           )}
 
@@ -1133,10 +1147,13 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                           )}
                         </View>
 
-                        {/* Inline Spring-Bounce Node Popover Bubble */}
-                        {isPopoverOpen && !isLocked && (
-                          <Animated.View
-                            entering={animOn ? ZoomIn.springify().damping(14).stiffness(230) : undefined}
+                        {/* Smooth GPU Enter/Exit Node Popover Bubble */}
+                        <AnimatedPresence
+                          visible={isPopoverOpen && !isLocked}
+                          animationsEnabled={animOn}
+                          style={{ width: '100%', alignItems: 'center' }}
+                        >
+                          <View
                             style={[
                               styles.popoverCard,
                               { backgroundColor: theme.surface, borderColor: ringColor },
@@ -1230,8 +1247,8 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                                   : strings.startPartWithXp(nextPart, displayXp)}
                               </AppText>
                             </TactilePressable>
-                          </Animated.View>
-                        )}
+                          </View>
+                        </AnimatedPresence>
                       </View>
                     );
                   })}
@@ -1638,12 +1655,14 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.18,
     shadowRadius: 8,
   },
-  unitBittyTip: {
+  unitBittyTipWrap: {
     position: 'absolute',
     bottom: '100%',
     marginBottom: 8,
     minWidth: 148,
     maxWidth: 196,
+  },
+  unitBittyTip: {
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 10,

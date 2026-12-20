@@ -20,6 +20,7 @@ import { pickNextBittyLine } from '../utils/bittyDialogue';
 import { getCourseMetaProgress, getTotalStars } from '../utils/lessonEngine';
 import { getPersonalizedTimeGreeting } from '../utils/timeLocale';
 import { AboutAwanSheet } from '../components/AboutAwanSheet';
+import { AnimatedPresence } from '../components/AnimatedPresence';
 import { AppText } from '../components/AppText';
 import { BittyMascot } from '../components/BittyMascot';
 import { CheatSheetsLibraryModal } from '../components/CheatSheetsLibraryModal';
@@ -54,6 +55,8 @@ interface HomeScreenProps {
   onRegisterTourTarget?: (targetId: string, node: React.ComponentRef<typeof View> | null) => void;
   onToggleBittyVoice: () => void;
   onRefreshSync: () => Promise<void>;
+  onRecordCheatSheetRead?: () => void;
+  isActive?: boolean;
 }
 
 const EASTER_EGG_POOL: Record<AppLocale, readonly string[]> = {
@@ -150,6 +153,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   onRegisterTourTarget,
   onToggleBittyVoice,
   onRefreshSync,
+  onRecordCheatSheetRead,
+  isActive = true,
 }) => {
   const { theme } = useTheme();
   const { measureRelativeToRoot } = useOverlayPortal();
@@ -158,6 +163,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   const personality = progress.settings.bittyPersonality ?? 'normal';
   const hapticsOn = progress.settings.hapticsEnabled;
   const animOn = progress.settings.animationsEnabled;
+  const idleAnimOn = animOn && isActive;
   const voiceOn = progress.settings.bittyVoiceEnabled ?? true;
   const sfxVolume = progress.settings.sfxVolume ?? 70;
   const voiceSupported = isBittyVoiceSupportedForLocale(locale);
@@ -271,6 +277,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
   const openSyntaxFolder = () => {
     void triggerNativeHaptic('tap', hapticsOn);
+    onRecordCheatSheetRead?.();
     void measureRelativeToRoot(syntaxIconRef.current).then((rect) => {
       setSyntaxOrigin(rect);
       setSyntaxOpen(true);
@@ -508,14 +515,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                 mood={bittyMood}
                 personality={personality}
                 size={40}
-                animationsEnabled={animOn}
+                animationsEnabled={idleAnimOn}
                 bounceTrigger={bittyTick}
               />
             </TactilePressable>
 
             <MainLoopWireframe
               badgeText={strings.offlineStudioBadge}
-              animationsEnabled={animOn}
+              animationsEnabled={idleAnimOn}
               compact
             />
           </View>
@@ -855,29 +862,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
         </View>
       </ScrollView>
 
-      {/* Floating Top Bitty Tap Toast (zero layout shift) */}
-      {bittyToast && (
-        <Animated.View
-          key={bittyTick}
-          entering={animOn ? FadeInDown.duration(180) : undefined}
-          pointerEvents="none"
-          style={styles.toastHost}
+      {/* Floating Top Bitty Tap Toast (smooth GPU enter & exit, zero layout shift) */}
+      <AnimatedPresence
+        visible={Boolean(bittyToast)}
+        animationsEnabled={animOn}
+        pointerEvents="none"
+        style={styles.toastHost}
+      >
+        <View
+          style={[
+            styles.toastBox,
+            {
+              backgroundColor: theme.surface,
+              borderColor: bittyMood === 'easterEgg' ? theme.accent : theme.border,
+            },
+          ]}
         >
-          <View
-            style={[
-              styles.toastBox,
-              {
-                backgroundColor: theme.surface,
-                borderColor: bittyMood === 'easterEgg' ? theme.accent : theme.border,
-              },
-            ]}
-          >
-            <AppText weight="medium" style={[styles.toastText, { color: theme.text }]}>
-              {bittyToast}
-            </AppText>
-          </View>
-        </Animated.View>
-      )}
+          <AppText weight="medium" style={[styles.toastText, { color: theme.text }]}>
+            {bittyToast}
+          </AppText>
+        </View>
+      </AnimatedPresence>
 
       {/* 3D Folder Spring-Morph Popups (Daftar Kursus & Ringkasan Sintaks) */}
       <CoursesFolderModal

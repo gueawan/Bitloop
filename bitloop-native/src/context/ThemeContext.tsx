@@ -1,6 +1,28 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { createContext, startTransition, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { UiFontId } from '../models/types';
+
+type CaptureRefFn = (
+  viewRef: React.RefObject<React.ComponentRef<typeof View> | null>,
+  options?: { format?: 'jpg' | 'png'; quality?: number; result?: 'tmpfile' | 'base64' | 'data-uri' }
+) => Promise<string>;
+
+function getNativeCaptureRef(): CaptureRefFn | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('react-native-view-shot') as { captureRef?: CaptureRefFn };
+    return typeof mod?.captureRef === 'function' ? mod.captureRef : null;
+  } catch {
+    return null;
+  }
+}
+
 import {
   ALL_THEME_PRESETS,
   DARK_PRESETS,
@@ -10,7 +32,11 @@ import {
   ThemePreset,
 } from '../theme/presets';
 import { BitloopFontTokens, resolveFontTokens } from '../theme/typography';
-import { ThemeRevealOverlay, ThemeRevealWaveSpec } from '../components/ThemeRevealOverlay';
+import {
+  isNativeCircularRevealAvailable,
+  ThemeRevealOverlay,
+  ThemeRevealSnapshotSpec,
+} from '../components/ThemeRevealOverlay';
 
 export interface ThemeTransitionOrigin {
   x: number;
@@ -41,6 +67,12 @@ const ThemeContext = createContext<ThemeContextValue>({
   allPresets: ALL_THEME_PRESETS,
 });
 
+const FAST_CAPTURE_OPTS = {
+  format: 'jpg' as const,
+  quality: 0.72,
+  result: 'tmpfile' as const,
+};
+
 export const ThemeProvider: React.FC<{
   presetId: string;
   uiFont?: UiFontId;
@@ -56,43 +88,122 @@ export const ThemeProvider: React.FC<{
   onChangePreset,
   children,
 }) => {
-  const [revealWave, setRevealWave] = useState<ThemeRevealWaveSpec | null>(null);
+  const rootCaptureRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  const [revealSpec, setRevealSpec] = useState<ThemeRevealSnapshotSpec | null>(null);
   const waveSeqRef = useRef(0);
   const onChangePresetRef = useRef(onChangePreset);
   onChangePresetRef.current = onChangePreset;
+
+  // Lightweight Expo Go fallback opacity pulse (zero solid colored disc!)
+  const fallbackOpacity = useSharedValue(1);
+  const fallbackFadeStyle = useAnimatedStyle(() => ({
+    opacity: fallbackOpacity.value,
+  }));
+
+  const runSubtleFallbackSwitch = useCallback(
+    (nextId: string) => {
+      if (animationsEnabled) {
+        fallbackOpacity.value = 0.92;
+        startTransition(() => {
+          onChangePresetRef.current(nextId);
+        });
+        fallbackOpacity.value = withTiming(1, {
+          duration: 160,
+          easing: Easing.out(Easing.quad),
+        });
+      } else {
+        onChangePresetRef.current(nextId);
+      }
+    },
+    [animationsEnabled, fallbackOpacity]
+  );
 
   const handleSetThemePresetId = useCallback(
     (nextId: string, origin?: ThemeTransitionOrigin) => {
       if (nextId === presetId) return;
 
-      if (!animationsEnabled || !origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) {
-        onChangePresetRef.current(nextId);
+      if (
+        !animationsEnabled ||
+        !origin ||
+        !Number.isFinite(origin.x) ||
+        !Number.isFinite(origin.y) ||
+        !rootCaptureRef.current ||
+        !isNativeCircularRevealAvailable()
+      ) {
+        runSubtleFallbackSwitch(nextId);
         return;
       }
 
-      const incoming = getThemePresetById(nextId);
+      const captureFn = getNativeCaptureRef();
+      if (!captureFn) {
+        runSubtleFallbackSwitch(nextId);
+        return;
+      }
+
       const nextWaveId = waveSeqRef.current + 1;
       waveSeqRef.current = nextWaveId;
 
-      setRevealWave({
-        id: nextWaveId,
-        presetId: nextId,
-        x: origin.x,
-        y: origin.y,
-        bgColor: incoming.bg,
-      });
+      // Fast <25ms JPG snapshot of OLD theme screen
+      void captureFn(rootCaptureRef, FAST_CAPTURE_OPTS)
+        .then((oldUri) => {
+          if (waveSeqRef.current !== nextWaveId) return;
+          if (!oldUri) {
+            runSubtleFallbackSwitch(nextId);
+            return;
+          }
+          setRevealSpec({
+            id: nextWaveId,
+            presetId: nextId,
+            oldUri,
+            newUri: null,
+            x: origin.x,
+            y: origin.y,
+          });
+        })
+        .catch(() => {
+          if (waveSeqRef.current === nextWaveId) {
+            runSubtleFallbackSwitch(nextId);
+          }
+        });
     },
-    [presetId, animationsEnabled]
+    [presetId, animationsEnabled, runSubtleFallbackSwitch]
   );
 
-  const handleWaveCovered = useCallback((waveId: number, targetPresetId: string) => {
-    if (waveSeqRef.current === waveId) {
-      onChangePresetRef.current(targetPresetId);
+  // Stage 2: Once oldUri covers the screen, switch theme cleanly underneath, wait 2 frames,
+  // capture lightweight newUri (<25ms), then let MaskedView sweep at locked 60fps with idle JS thread!
+  const handleOldCoverPainted = useCallback((waveId: number, targetPresetId: string) => {
+    if (waveSeqRef.current !== waveId) return;
+    onChangePresetRef.current(targetPresetId);
+
+    const captureFn = getNativeCaptureRef();
+    if (!captureFn || !rootCaptureRef.current) {
+      setRevealSpec(null);
+      return;
     }
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (waveSeqRef.current !== waveId || !rootCaptureRef.current) return;
+        void captureFn(rootCaptureRef, FAST_CAPTURE_OPTS)
+          .then((newUri) => {
+            if (waveSeqRef.current !== waveId) return;
+            if (!newUri) {
+              setRevealSpec(null);
+              return;
+            }
+            setRevealSpec((curr) =>
+              curr && curr.id === waveId ? { ...curr, newUri } : curr
+            );
+          })
+          .catch(() => {
+            if (waveSeqRef.current === waveId) setRevealSpec(null);
+          });
+      });
+    });
   }, []);
 
-  const handleWaveFinished = useCallback((waveId: number) => {
-    setRevealWave((curr) => (curr && curr.id === waveId ? null : curr));
+  const handleRevealFinished = useCallback((waveId: number) => {
+    setRevealSpec((curr) => (curr && curr.id === waveId ? null : curr));
   }, []);
 
   const value = useMemo<ThemeContextValue>(
@@ -113,11 +224,17 @@ export const ThemeProvider: React.FC<{
   return (
     <ThemeContext.Provider value={value}>
       <View style={styles.container}>
-        {children}
+        <Animated.View
+          ref={rootCaptureRef}
+          collapsable={false}
+          style={[styles.container, fallbackFadeStyle]}
+        >
+          {children}
+        </Animated.View>
         <ThemeRevealOverlay
-          wave={revealWave}
-          onCovered={handleWaveCovered}
-          onFinished={handleWaveFinished}
+          spec={revealSpec}
+          onOldCoverPainted={handleOldCoverPainted}
+          onFinished={handleRevealFinished}
         />
       </View>
     </ThemeContext.Provider>

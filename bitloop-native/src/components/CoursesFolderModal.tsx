@@ -156,6 +156,7 @@ export const CoursesFolderModal: React.FC<CoursesFolderModalProps> = React.memo(
   return (
     <FolderPopup
       visible={visible}
+      variant="courses"
       originRect={originRect}
       animationsEnabled={animOn}
       onFlightStateChange={onFlightStateChange}

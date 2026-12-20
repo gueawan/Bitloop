@@ -1,24 +1,31 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
-  LayoutChangeEvent,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import Animated, {
   cancelAnimation,
-  Easing,
   runOnJS,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { OverlayPortal } from '../context/OverlayPortalContext';
+import { OverlayPortal, useOverlayPortal } from '../context/OverlayPortalContext';
 import { useTheme } from '../context/ThemeContext';
+import {
+  computeFolderSlotGeometry,
+  evaluateFolderFlightFrame,
+  FOLDER_CLOSE_SPRING,
+  FOLDER_OPEN_SPRING,
+  FOLDER_OPEN_STAGGER_MS,
+  FOLDER_TOUCHDOWN_THRESHOLD,
+} from '../utils/folderMotion';
 
 export interface NativeOriginRect {
   left: number;
@@ -29,6 +36,7 @@ export interface NativeOriginRect {
 
 interface FolderPopupProps {
   visible: boolean;
+  variant?: 'courses' | 'syntax';
   originRect: NativeOriginRect | null;
   animationsEnabled?: boolean;
   onFlightStateChange?: (ejected: boolean) => void;
@@ -36,18 +44,14 @@ interface FolderPopupProps {
   children: React.ReactNode;
 }
 
-const OPEN_DURATION_MS = 240;
-const CLOSE_DURATION_MS = 190;
-const FLAP_STAGGER_MS = 35;
-const COLLAPSED_SCALE = 0.3;
-
 /**
- * Clean GPU-only origin-to-center Folder Popup Morph (`Daftar Kursus` & `Ringkasan Sintaks`):
- * - Animates ONLY the clean `theme.surface` popup card expanding from the tapped folder icon
- *   (`scale: 0.3 -> 1`, `translateX/Y: folderCenter -> screenCenter`, `opacity: 0 -> 1`,
- *   240ms `Easing.out(Easing.cubic)`) with zero giant tinted overlay sheet.
- * - Reverses smoothly back into the folder icon (`190ms`, `Easing.in(Easing.cubic)`) before
- *   unmounting while `FolderIcon3D` tucks its paper back inside.
+ * Clean single-element GPU-only Folder Popup (`Daftar Kursus` & `Ringkasan Sintaks`):
+ * - Uses the exact full-screen `rootSize` from `OverlayPortalContext` so the paper emerges
+ *   strictly from the 48x48 `FolderIcon3D` mouth on Frame 0 (never hovering over the label).
+ * - Crossfades inner content cleanly to `opacity: 0` while small (`u < 0.36` open / `u < 0.55` close)
+ *   so ONLY a clean blank `theme.surface` paper card travels into/out of the folder mouth.
+ * - Renders inside root `OverlayPortal` (`zIndex: 200`, `elevation: 32`) strictly ABOVE
+ *   the Bottom Navigation bar (`zIndex: 30`) with a full-screen dimmed backdrop.
  */
 export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
   ({
@@ -60,53 +64,84 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
   }) => {
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
-    const { width: winW, height: winH } = useWindowDimensions();
+    const { rootSize } = useOverlayPortal();
 
     const [mounted, setMounted] = useState(visible);
     const mountedRef = useRef(visible);
     const savedOriginRef = useRef<NativeOriginRect | null>(originRect);
-    const rootSizeRef = useRef({ width: winW, height: winH });
-    const [rootH, setRootH] = useState(winH);
 
     const onFlightRef = useRef(onFlightStateChange);
     onFlightRef.current = onFlightStateChange;
-    const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const tuckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const touchdownFiredRef = useRef(false);
+    const closeSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const rafRef = useRef<number | null>(null);
 
     if (visible && originRect && originRect.width > 0 && originRect.height > 0) {
       savedOriginRef.current = originRect;
     }
 
-    const tx = useSharedValue(0);
-    const ty = useSharedValue(0);
-    const scale = useSharedValue(COLLAPSED_SCALE);
-    const panelOpacity = useSharedValue(0);
-    const scrimOpacity = useSharedValue(0);
+    const progress = useSharedValue(0);
+    const isClosingSv = useSharedValue(false);
+    const geomDx = useSharedValue(0);
+    const geomDy = useSharedValue(20);
+    const geomSx = useSharedValue(0.08);
+    const geomSy = useSharedValue(0.04);
+    const geomHasOrigin = useSharedValue(false);
+    const isCompactSv = useSharedValue(rootSize.width < 640);
 
-    const computeOriginDelta = () => {
-      const origin = savedOriginRef.current;
-      const rw = rootSizeRef.current.width || winW;
-      const rh = rootSizeRef.current.height || winH;
-      if (!origin || origin.width <= 0 || origin.height <= 0) {
-        return { dx: 0, dy: 20 };
-      }
-      const slotCenterX = origin.left + origin.width * 0.5;
-      const slotCenterY = origin.top + origin.height * 0.44;
-      return {
-        dx: slotCenterX - rw * 0.5,
-        dy: slotCenterY - rh * 0.5,
-      };
-    };
+    const padTop = Math.max(insets.top + 12, 20);
+    const padBottom = Math.max(insets.bottom + 14, 20);
+    const cardHeight = Math.min(Math.round(rootSize.height * 0.8), 640);
 
-    const finishUnmount = () => {
-      if (closeTimerRef.current) {
-        clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
+    const syncGeometry = useCallback(() => {
+      const rw = rootSize.width;
+      const rh = rootSize.height;
+      const panelW = Math.min(rw - 28, 540);
+      const panelH = Math.min(Math.round(rh * 0.8), 640);
+      const panelLeft = (rw - panelW) * 0.5;
+      const availH = rh - padTop - padBottom;
+      const panelTop = padTop + (availH - panelH) * 0.5;
+
+      const geom = computeFolderSlotGeometry(savedOriginRef.current, {
+        left: panelLeft,
+        top: panelTop,
+        width: panelW,
+        height: panelH,
+      });
+
+      geomDx.value = geom.dx;
+      geomDy.value = geom.dy;
+      geomSx.value = geom.sx;
+      geomSy.value = geom.sy;
+      geomHasOrigin.value = geom.hasOrigin;
+      isCompactSv.value = rw < 640;
+    }, [rootSize.width, rootSize.height, padTop, padBottom, geomDx, geomDy, geomSx, geomSy, geomHasOrigin, isCompactSv]);
+
+    const fireTouchdown = useCallback(() => {
+      if (touchdownFiredRef.current) return;
+      touchdownFiredRef.current = true;
+      onFlightRef.current?.(false);
+    }, []);
+
+    const finishUnmount = useCallback(() => {
+      if (closeSafetyTimerRef.current) {
+        clearTimeout(closeSafetyTimerRef.current);
+        closeSafetyTimerRef.current = null;
       }
+      fireTouchdown();
       mountedRef.current = false;
       setMounted(false);
-    };
+    }, [fireTouchdown]);
+
+    useAnimatedReaction(
+      () => isClosingSv.value && progress.value <= FOLDER_TOUCHDOWN_THRESHOLD,
+      (hitTouchdown, prevHit) => {
+        if (hitTouchdown && !prevHit) {
+          runOnJS(fireTouchdown)();
+        }
+      },
+      [fireTouchdown]
+    );
 
     useEffect(() => {
       if (!visible) return;
@@ -119,178 +154,151 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
 
     useEffect(() => {
       return () => {
-        if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-        if (tuckTimerRef.current) clearTimeout(tuckTimerRef.current);
+        if (closeSafetyTimerRef.current) clearTimeout(closeSafetyTimerRef.current);
         if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-        cancelAnimation(tx);
-        cancelAnimation(ty);
-        cancelAnimation(scale);
-        cancelAnimation(panelOpacity);
-        cancelAnimation(scrimOpacity);
+        cancelAnimation(progress);
       };
-    }, [tx, ty, scale, panelOpacity, scrimOpacity]);
+    }, [progress]);
 
     useEffect(() => {
-      if (closeTimerRef.current) {
-        clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
-      }
-      if (tuckTimerRef.current) {
-        clearTimeout(tuckTimerRef.current);
-        tuckTimerRef.current = null;
+      if (closeSafetyTimerRef.current) {
+        clearTimeout(closeSafetyTimerRef.current);
+        closeSafetyTimerRef.current = null;
       }
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-
-      cancelAnimation(tx);
-      cancelAnimation(ty);
-      cancelAnimation(scale);
-      cancelAnimation(panelOpacity);
-      cancelAnimation(scrimOpacity);
-
-      const { dx, dy } = computeOriginDelta();
+      cancelAnimation(progress);
 
       if (visible) {
+        touchdownFiredRef.current = false;
         onFlightRef.current?.(true);
+        syncGeometry();
+        isClosingSv.value = false;
 
         if (!mountedRef.current) {
           mountedRef.current = true;
           setMounted(true);
+          progress.value = 0;
         }
-
-        tx.value = dx;
-        ty.value = dy;
-        scale.value = COLLAPSED_SCALE;
-        panelOpacity.value = 0;
-        scrimOpacity.value = 0;
 
         rafRef.current = requestAnimationFrame(() => {
           rafRef.current = null;
           if (!animationsEnabled) {
-            tx.value = 0;
-            ty.value = 0;
-            scale.value = 1;
-            panelOpacity.value = withTiming(1, { duration: 110 });
-            scrimOpacity.value = withTiming(1, { duration: 110 });
+            progress.value = withTiming(1, { duration: 120 });
             return;
           }
-
-          const openEase = Easing.out(Easing.cubic);
-          scrimOpacity.value = withTiming(1, {
-            duration: 220,
-            easing: Easing.out(Easing.quad),
-          });
-          panelOpacity.value = withDelay(
-            FLAP_STAGGER_MS,
-            withTiming(1, { duration: 160, easing: Easing.out(Easing.quad) })
-          );
-          tx.value = withDelay(
-            FLAP_STAGGER_MS,
-            withTiming(0, { duration: OPEN_DURATION_MS, easing: openEase })
-          );
-          ty.value = withDelay(
-            FLAP_STAGGER_MS,
-            withTiming(0, { duration: OPEN_DURATION_MS, easing: openEase })
-          );
-          scale.value = withDelay(
-            FLAP_STAGGER_MS,
-            withTiming(1, { duration: OPEN_DURATION_MS, easing: openEase })
-          );
+          const stagger = progress.value < 0.05 ? FOLDER_OPEN_STAGGER_MS : 0;
+          progress.value = withDelay(stagger, withSpring(1, FOLDER_OPEN_SPRING));
         });
       } else if (mountedRef.current) {
+        syncGeometry();
+        isClosingSv.value = true;
+
         if (!animationsEnabled) {
-          onFlightRef.current?.(false);
-          scrimOpacity.value = 0;
-          panelOpacity.value = 0;
+          progress.value = 0;
           finishUnmount();
           return;
         }
 
-        const closeEase = Easing.in(Easing.cubic);
-
-        tuckTimerRef.current = setTimeout(() => {
-          onFlightRef.current?.(false);
-        }, 115);
-
-        scrimOpacity.value = withTiming(0, {
-          duration: CLOSE_DURATION_MS,
-          easing: Easing.in(Easing.quad),
-        });
-        panelOpacity.value = withTiming(0, {
-          duration: CLOSE_DURATION_MS,
-          easing: Easing.in(Easing.quad),
-        });
-        tx.value = withTiming(dx, { duration: CLOSE_DURATION_MS, easing: closeEase });
-        ty.value = withTiming(dy, { duration: CLOSE_DURATION_MS, easing: closeEase });
-        scale.value = withTiming(
-          COLLAPSED_SCALE,
-          { duration: CLOSE_DURATION_MS, easing: closeEase },
-          (finished) => {
-            if (finished) {
-              runOnJS(finishUnmount)();
-            }
+        progress.value = withSpring(0, FOLDER_CLOSE_SPRING, (finished) => {
+          if (finished) {
+            runOnJS(finishUnmount)();
           }
-        );
+        });
 
-        closeTimerRef.current = setTimeout(() => {
-          onFlightRef.current?.(false);
-          finishUnmount();
-        }, CLOSE_DURATION_MS + 40);
+        closeSafetyTimerRef.current = setTimeout(finishUnmount, 520);
       }
-    }, [visible, animationsEnabled, tx, ty, scale, panelOpacity, scrimOpacity]);
+    }, [visible, animationsEnabled, progress, isClosingSv, syncGeometry, finishUnmount]);
 
-    const handleRootLayout = (e: LayoutChangeEvent) => {
-      const { width, height } = e.nativeEvent.layout;
-      if (width > 0 && height > 0) {
-        rootSizeRef.current = { width, height };
-        if (Math.abs(height - rootH) > 4) {
-          setRootH(height);
-        }
-      }
-    };
+    const scrimStyle = useAnimatedStyle(() => {
+      const frame = evaluateFolderFlightFrame(
+        progress.value,
+        geomDx.value,
+        geomDy.value,
+        geomSx.value,
+        geomSy.value,
+        geomHasOrigin.value,
+        isClosingSv.value,
+        isCompactSv.value
+      );
+      return { opacity: frame.scrimOpacity };
+    });
 
-    const scrimStyle = useAnimatedStyle(() => ({
-      opacity: scrimOpacity.value,
-    }));
+    const panelStyle = useAnimatedStyle(() => {
+      const frame = evaluateFolderFlightFrame(
+        progress.value,
+        geomDx.value,
+        geomDy.value,
+        geomSx.value,
+        geomSy.value,
+        geomHasOrigin.value,
+        isClosingSv.value,
+        isCompactSv.value
+      );
+      return {
+        opacity: frame.panelOpacity,
+        transform: [
+          { translateX: frame.tx },
+          { translateY: frame.ty },
+          { scaleX: frame.scaleX },
+          { scaleY: frame.scaleY },
+        ],
+      };
+    });
 
-    const panelStyle = useAnimatedStyle(() => ({
-      opacity: panelOpacity.value,
-      transform: [
-        { translateX: tx.value },
-        { translateY: ty.value },
-        { scale: scale.value },
-      ],
-    }));
+    const contentStyle = useAnimatedStyle(() => {
+      const frame = evaluateFolderFlightFrame(
+        progress.value,
+        geomDx.value,
+        geomDy.value,
+        geomSx.value,
+        geomSy.value,
+        geomHasOrigin.value,
+        isClosingSv.value,
+        isCompactSv.value
+      );
+      return { opacity: frame.contentOpacity };
+    });
 
-    const cardHeight = Math.min(Math.round(rootH * 0.8), 640);
+    const paperLayerStyle = useAnimatedStyle(() => {
+      const frame = evaluateFolderFlightFrame(
+        progress.value,
+        geomDx.value,
+        geomDy.value,
+        geomSx.value,
+        geomSy.value,
+        geomHasOrigin.value,
+        isClosingSv.value,
+        isCompactSv.value
+      );
+      return { opacity: frame.paperOpacity };
+    });
 
     return (
-      <OverlayPortal active={mounted} zIndex={125}>
+      <OverlayPortal active={mounted} zIndex={210}>
         <View
-          onLayout={handleRootLayout}
           style={[
             styles.root,
             {
-              paddingTop: Math.max(insets.top + 12, 20),
-              paddingBottom: Math.max(insets.bottom + 14, 20),
+              paddingTop: padTop,
+              paddingBottom: padBottom,
             },
           ]}
           pointerEvents={visible ? 'auto' : 'none'}
         >
-          {/* Full-screen dimmed backdrop covering entire screen including behind Bottom Nav */}
+          {/* Full-screen dimmed backdrop cleanly covering the Bottom Navigation bar */}
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
-              { backgroundColor: theme.scrim },
+              styles.backdrop,
               scrimStyle,
             ]}
           >
             <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
           </Animated.View>
 
-          {/* Clean Surface Popup Card morphing directly from/to the tapped 3D folder */}
           <Animated.View
             renderToHardwareTextureAndroid
             style={[
@@ -303,7 +311,20 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
               },
             ]}
           >
-            {children}
+            <Animated.View style={[styles.contentWrap, contentStyle]}>
+              {children}
+            </Animated.View>
+
+            {/* Clean blank paper surface (theme.surface) while small so text never shrinks into a sticker */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                styles.paperOverlay,
+                paperLayerStyle,
+                { backgroundColor: theme.surface },
+              ]}
+            />
           </Animated.View>
         </View>
       </OverlayPortal>
@@ -322,6 +343,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
+  backdrop: {
+    backgroundColor: 'rgba(8, 10, 14, 0.56)',
+  },
   panel: {
     width: '100%',
     maxWidth: 540,
@@ -333,5 +357,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.24,
     shadowRadius: 24,
+  },
+  contentWrap: {
+    flex: 1,
+  },
+  paperOverlay: {
+    borderRadius: 24,
   },
 });

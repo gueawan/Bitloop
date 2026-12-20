@@ -90,6 +90,7 @@ export const CheatSheetsLibraryModal: React.FC<CheatSheetsLibraryModalProps> = R
   return (
     <FolderPopup
       visible={visible}
+      variant="syntax"
       originRect={originRect}
       animationsEnabled={animOn}
       onFlightStateChange={onFlightStateChange}

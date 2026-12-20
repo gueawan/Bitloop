@@ -63,6 +63,7 @@ export interface NativeLessonCompleteResult {
   starsEarned: 1 | 2 | 3;
   accuracyPercent: number;
   usedAnyClue: boolean;
+  sandboxRuns: number;
   bestCombo: number;
   isRefillMode: boolean;
 }
@@ -140,6 +141,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
   const [hintStage, setHintStage] = useState<0 | 1 | 2>(0);
   const [hintNotice, setHintNotice] = useState<string | null>(null);
   const usedAnyClueRef = useRef(false);
+  const sandboxRunsRef = useRef(0);
 
   const [feedback, setFeedback] = useState<{
     open: boolean;
@@ -363,6 +365,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
         });
         break;
       case 'type_code':
+        sandboxRunsRef.current += 1;
         isCorrect = evaluateQuestionAnswer(currentQuestion, {
           typedCode,
         });
@@ -534,6 +537,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
       starsEarned,
       accuracyPercent: reward.accuracyPercent,
       usedAnyClue: usedAnyClueRef.current,
+      sandboxRuns: sandboxRunsRef.current,
       bestCombo,
       isRefillMode,
     });

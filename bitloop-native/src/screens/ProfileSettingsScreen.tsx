@@ -27,6 +27,7 @@ import { computeAchievements } from '../utils/leagueEngine';
 type ComputedBadge = ReturnType<typeof computeAchievements>[number];
 import { getCourseMetaProgress, getTotalStars } from '../utils/lessonEngine';
 import { formatLocalDate } from '../utils/timeLocale';
+import { AchievementBadgeIcon } from '../components/AchievementBadgeIcon';
 import { AppText } from '../components/AppText';
 import { LeagueEmblem } from '../components/LeagueEmblem';
 import { ProfileEditSheet } from '../components/ProfileEditSheet';
@@ -341,8 +342,10 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = React
               <Pressable
                 key={badge.id}
                 onPress={() => {
-                  void triggerNativeHaptic('selection', hapticsOn);
                   setSelectedBadge(badge);
+                  if (hapticsOn) {
+                    queueMicrotask(() => void triggerNativeHaptic('selection', true));
+                  }
                 }}
                 style={({ pressed }) => [
                   styles.badgeFullCard,
@@ -353,51 +356,66 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = React
                   },
                 ]}
               >
-                <View style={styles.rowBetween}>
-                  <AppText weight="extraBold" style={[styles.badgeFullTitle, { color: theme.text }]} numberOfLines={1}>
-                    {strings.achievementTitles[badge.id]}
+                <View
+                  style={[
+                    styles.badgeIconBox,
+                    {
+                      backgroundColor: badge.unlocked ? theme.accentSoft : theme.bg,
+                      borderColor: badge.unlocked ? theme.accent : theme.border,
+                      opacity: badge.unlocked ? 1 : 0.78,
+                    },
+                  ]}
+                >
+                  <AchievementBadgeIcon id={badge.id} unlocked={badge.unlocked} size={20} />
+                </View>
+
+                <View style={styles.badgeTextCol}>
+                  <View style={styles.rowBetween}>
+                    <AppText weight="extraBold" style={[styles.badgeFullTitle, { color: theme.text }]} numberOfLines={1}>
+                      {strings.achievementTitles[badge.id]}
+                    </AppText>
+                    <View
+                      style={[
+                        styles.badgeStatusPill,
+                        { backgroundColor: badge.unlocked ? theme.successBg : theme.bg },
+                      ]}
+                    >
+                      <AppText
+                        weight="bold"
+                        tabular
+                        style={{ fontSize: 10, color: badge.unlocked ? theme.success : theme.textMuted }}
+                      >
+                        {badge.unlocked
+                          ? strings.accountUnlockedLabel.toUpperCase()
+                          : `${badge.current}/${badge.target}`}
+                      </AppText>
+                    </View>
+                  </View>
+
+                  <AppText weight="regular" style={[styles.badgeDesc, { color: theme.textMuted }]}>
+                    {strings.achievementDescs[badge.id]}
                   </AppText>
-                  <View
-                    style={[
-                      styles.badgeStatusPill,
-                      { backgroundColor: badge.unlocked ? theme.successBg : theme.bg },
-                    ]}
-                  >
+
+                  <View style={styles.badgeProgressRow}>
+                    <View style={[styles.badgeBarTrack, { backgroundColor: theme.bg }]}>
+                      <View
+                        style={[
+                          styles.badgeBarFill,
+                          {
+                            width: `${badge.percent}%`,
+                            backgroundColor: badge.unlocked ? theme.success : theme.accent,
+                          },
+                        ]}
+                      />
+                    </View>
                     <AppText
                       weight="bold"
                       tabular
-                      style={{ fontSize: 10, color: badge.unlocked ? theme.success : theme.textMuted }}
+                      style={{ fontSize: 10.5, color: badge.unlocked ? theme.success : theme.textMuted }}
                     >
-                      {badge.unlocked
-                        ? strings.accountUnlockedLabel.toUpperCase()
-                        : `${badge.current}/${badge.target}`}
+                      +{badge.pointBonus} {strings.points}
                     </AppText>
                   </View>
-                </View>
-
-                <AppText weight="regular" style={[styles.badgeDesc, { color: theme.textMuted }]}>
-                  {strings.achievementDescs[badge.id]}
-                </AppText>
-
-                <View style={styles.badgeProgressRow}>
-                  <View style={[styles.badgeBarTrack, { backgroundColor: theme.bg }]}>
-                    <View
-                      style={[
-                        styles.badgeBarFill,
-                        {
-                          width: `${badge.percent}%`,
-                          backgroundColor: badge.unlocked ? theme.success : theme.accent,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <AppText
-                    weight="bold"
-                    tabular
-                    style={{ fontSize: 10.5, color: badge.unlocked ? theme.success : theme.textMuted }}
-                  >
-                    +{badge.pointBonus} {strings.points}
-                  </AppText>
                 </View>
               </Pressable>
             ))}
@@ -521,9 +539,22 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = React
         {selectedBadge ? (
           <>
             <View style={[styles.sheetHeader, { borderBottomColor: theme.border }]}>
-              <AppText weight="extraBold" numberOfLines={1} style={[styles.sheetTitle, { flex: 1, color: theme.text }]}>
-                {strings.achievementTitles[selectedBadge.id]}
-              </AppText>
+              <View style={styles.sheetBadgeTitleRow}>
+                <View
+                  style={[
+                    styles.badgeIconBoxSm,
+                    {
+                      backgroundColor: selectedBadge.unlocked ? theme.accentSoft : theme.bg,
+                      borderColor: selectedBadge.unlocked ? theme.accent : theme.border,
+                    },
+                  ]}
+                >
+                  <AchievementBadgeIcon id={selectedBadge.id} unlocked={selectedBadge.unlocked} size={18} />
+                </View>
+                <AppText weight="extraBold" numberOfLines={1} style={[styles.sheetTitle, { flex: 1, color: theme.text }]}>
+                  {strings.achievementTitles[selectedBadge.id]}
+                </AppText>
+              </View>
               <Pressable
                 onPress={() => setSelectedBadge(null)}
                 style={[styles.closeBtn, { backgroundColor: theme.bg, borderColor: theme.border }]}
@@ -736,10 +767,40 @@ const styles = StyleSheet.create({
   },
   badgesColumn: { gap: 10 },
   badgeFullCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 13,
     borderRadius: 18,
     borderWidth: 1,
     padding: 14,
-    gap: 6,
+  },
+  badgeIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeIconBoxSm: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 5,
+  },
+  sheetBadgeTitleRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginRight: 10,
   },
   badgeFullTitle: { fontSize: 14, flex: 1 },
   badgeStatusPill: {

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Dimensions, LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 export interface RelativeRect {
   left: number;
@@ -17,14 +17,18 @@ interface OverlayEntry {
 interface OverlayPortalContextValue {
   upsertOverlay: (id: string, node: React.ReactNode, zIndex?: number) => void;
   removeOverlay: (id: string) => void;
+  rootSize: { width: number; height: number };
   measureRelativeToRoot: (
     node: React.ComponentRef<typeof View> | null
   ) => Promise<RelativeRect | null>;
 }
 
+const initialScreen = Dimensions.get('screen');
+
 const OverlayPortalContext = createContext<OverlayPortalContextValue>({
   upsertOverlay: () => {},
   removeOverlay: () => {},
+  rootSize: { width: initialScreen.width, height: initialScreen.height },
   measureRelativeToRoot: async () => null,
 });
 
@@ -39,6 +43,21 @@ export const OverlayPortalProvider: React.FC<{
   children: React.ReactNode;
 }> = ({ rootRef, children }) => {
   const [entries, setEntries] = useState<OverlayEntry[]>([]);
+  const [rootSize, setRootSize] = useState(() => {
+    const s = Dimensions.get('screen');
+    return { width: s.width, height: s.height };
+  });
+
+  const handleMeasureHostLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width > 0 && height > 0) {
+      setRootSize((prev) =>
+        Math.abs(prev.width - width) > 1 || Math.abs(prev.height - height) > 1
+          ? { width, height }
+          : prev
+      );
+    }
+  }, []);
 
   const upsertOverlay = useCallback((id: string, node: React.ReactNode, zIndex = 110) => {
     setEntries((prev) => {
@@ -116,8 +135,8 @@ export const OverlayPortalProvider: React.FC<{
   );
 
   const value = useMemo(
-    () => ({ upsertOverlay, removeOverlay, measureRelativeToRoot }),
-    [upsertOverlay, removeOverlay, measureRelativeToRoot]
+    () => ({ upsertOverlay, removeOverlay, rootSize, measureRelativeToRoot }),
+    [upsertOverlay, removeOverlay, rootSize, measureRelativeToRoot]
   );
 
   const sortedEntries = useMemo(
@@ -128,6 +147,12 @@ export const OverlayPortalProvider: React.FC<{
   return (
     <OverlayPortalContext.Provider value={value}>
       {children}
+      {/* Always-mounted zero-overhead layout probe so rootSize is exact before Frame 0 of any FolderPopup */}
+      <View
+        pointerEvents="none"
+        onLayout={handleMeasureHostLayout}
+        style={StyleSheet.absoluteFill}
+      />
       {sortedEntries.length > 0 && (
         <View pointerEvents="box-none" style={styles.portalHost}>
           {sortedEntries.map((entry) => (
@@ -186,7 +211,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    zIndex: 100,
-    elevation: 24,
+    zIndex: 200,
+    elevation: 32,
   },
 });

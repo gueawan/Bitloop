@@ -30,8 +30,8 @@ interface SlideUpSheetProps {
   children: React.ReactNode;
 }
 
-const OPEN_MS = 250;
-const CLOSE_MS = 200;
+const OPEN_MS = 240;
+const CLOSE_MS = 190;
 
 /**
  * Unified GPU-only flush-to-bottom sheet (`Pengaturan`, `Edit Profil`, `Ganti Bagian`,

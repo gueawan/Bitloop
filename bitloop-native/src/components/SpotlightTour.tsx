@@ -7,7 +7,9 @@ import {
   View,
 } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
+  runOnJS,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
@@ -107,12 +109,36 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
     const insets = useSafeAreaInsets();
     const { width: winW, height: winH } = useWindowDimensions();
 
+    const [mounted, setMounted] = useState(visible);
+    const mountedRef = useRef(visible);
+    const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [overlaySize, setOverlaySize] = useState({ width: winW, height: winH });
     const [stepIndex, setStepIndex] = useState(0);
     const [hasTarget, setHasTarget] = useState(false);
     const [cardHeight, setCardHeight] = useState(192);
     const hasInitializedRectRef = useRef(false);
     const hasInitializedCardRef = useRef(false);
+    const wasVisibleRef = useRef(visible);
+
+    const finishUnmount = () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      mountedRef.current = false;
+      setMounted(false);
+      setStepIndex(0);
+      setHasTarget(false);
+      hasInitializedRectRef.current = false;
+      hasInitializedCardRef.current = false;
+    };
+
+    // Synchronous reset before first frame of a fresh open so step 6/6 NEVER flashes
+    const isFreshOpen = visible && !wasVisibleRef.current;
+    if (isFreshOpen && stepIndex !== 0) {
+      setStepIndex(0);
+    }
+    const effectiveStepIndex = isFreshOpen ? 0 : stepIndex;
 
     const overlayW = overlaySize.width || winW;
     const overlayH = overlaySize.height || winH;
@@ -130,7 +156,25 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
     const textOpacity = useSharedValue(1);
 
     useEffect(() => {
+      return () => {
+        if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+        cancelAnimation(overlayOpacity);
+      };
+    }, [overlayOpacity]);
+
+    useEffect(() => {
+      wasVisibleRef.current = visible;
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      cancelAnimation(overlayOpacity);
+
       if (visible) {
+        if (!mountedRef.current) {
+          mountedRef.current = true;
+          setMounted(true);
+        }
         setStepIndex(0);
         setHasTarget(false);
         hasInitializedRectRef.current = false;
@@ -139,16 +183,26 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
         overlayOpacity.value = animationsEnabled
           ? withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) })
           : 1;
-      } else {
-        setHasTarget(false);
-        hasInitializedRectRef.current = false;
-        hasInitializedCardRef.current = false;
-        overlayOpacity.value = 0;
+      } else if (mountedRef.current) {
+        // Smooth fade-out before unmounting (never snap-disappear on Lewati/Selesai)
+        if (animationsEnabled) {
+          overlayOpacity.value = withTiming(
+            0,
+            { duration: 150, easing: Easing.in(Easing.quad) },
+            (finished) => {
+              if (finished) runOnJS(finishUnmount)();
+            }
+          );
+          closeTimerRef.current = setTimeout(finishUnmount, 190);
+        } else {
+          overlayOpacity.value = 0;
+          finishUnmount();
+        }
       }
     }, [visible, animationsEnabled, overlayOpacity]);
 
-    const currentStep = steps[stepIndex];
-    const isLastStep = stepIndex >= steps.length - 1;
+    const currentStep = steps[effectiveStepIndex];
+    const isLastStep = effectiveStepIndex >= steps.length - 1;
 
     useEffect(() => {
       if (!visible) return;
@@ -161,7 +215,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
         duration: 120,
         easing: Easing.out(Easing.quad),
       });
-    }, [visible, stepIndex, animationsEnabled, textOpacity]);
+    }, [visible, effectiveStepIndex, animationsEnabled, textOpacity]);
 
     useEffect(() => {
       if (!visible || !currentStep) return;
@@ -238,7 +292,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
     }, [
       visible,
       currentStep,
-      stepIndex,
+      effectiveStepIndex,
       measureTarget,
       animationsEnabled,
       overlayW,
@@ -302,14 +356,14 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
       opacity: textOpacity.value,
     }));
 
-    if (!visible || !currentStep) return null;
+    if (!mounted || !currentStep) return null;
 
     return (
-      <OverlayPortal active={visible} zIndex={140}>
+      <OverlayPortal active={mounted} zIndex={140}>
         <Animated.View
           onLayout={handleOverlayLayout}
           style={[styles.overlayRoot, rootFadeStyle]}
-          pointerEvents="auto"
+          pointerEvents={visible ? 'auto' : 'none'}
         >
           {/* Tap anywhere outside card to skip */}
           <Pressable style={StyleSheet.absoluteFill} onPress={onSkip} />
@@ -357,7 +411,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
           >
             <View style={styles.counterRow}>
               <AppText weight="bold" tabular style={[styles.counterText, { color: theme.accent }]}>
-                {stepIndex + 1}/{steps.length}
+                {effectiveStepIndex + 1}/{steps.length}
               </AppText>
               <View style={styles.dotsRow}>
                 {steps.map((s, idx) => (
@@ -366,8 +420,8 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
                     style={[
                       styles.stepDot,
                       {
-                        width: idx === stepIndex ? 16 : 6,
-                        backgroundColor: idx === stepIndex ? theme.accent : theme.border,
+                        width: idx === effectiveStepIndex ? 16 : 6,
+                        backgroundColor: idx === effectiveStepIndex ? theme.accent : theme.border,
                       },
                     ]}
                   />
@@ -387,8 +441,11 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
             <View style={styles.actionsRow}>
               <Pressable
                 onPress={() => {
-                  void triggerNativeHaptic('selection', hapticsEnabled);
+                  setStepIndex(0);
                   onSkip();
+                  if (hapticsEnabled) {
+                    queueMicrotask(() => void triggerNativeHaptic('selection', true));
+                  }
                 }}
                 style={styles.skipBtn}
               >
@@ -398,11 +455,13 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
               </Pressable>
 
               <View style={styles.rightBtns}>
-                {stepIndex > 0 && (
+                {effectiveStepIndex > 0 && (
                   <TactilePressable
                     onPress={() => {
-                      void triggerNativeHaptic('selection', hapticsEnabled);
                       setStepIndex((i) => Math.max(0, i - 1));
+                      if (hapticsEnabled) {
+                        queueMicrotask(() => void triggerNativeHaptic('selection', true));
+                      }
                     }}
                     style={[
                       styles.backBtn,
@@ -417,11 +476,14 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = React.memo(
 
                 <TactilePressable
                   onPress={() => {
-                    void triggerNativeHaptic('tap', hapticsEnabled);
                     if (isLastStep) {
+                      setStepIndex(0);
                       onComplete();
                     } else {
                       setStepIndex((i) => Math.min(steps.length - 1, i + 1));
+                    }
+                    if (hapticsEnabled) {
+                      queueMicrotask(() => void triggerNativeHaptic('tap', true));
                     }
                   }}
                   style={[
