@@ -13,7 +13,10 @@ import { APP_NAME, APP_SEMVER, AppStrings } from '../l10n/strings';
 import { AppLocale } from '../models/types';
 import { triggerNativeHaptic } from '../services/audioService';
 import { defaultKvStore } from '../services/kvStore';
-import { CHANGELOG_CACHE_KEY, syncAllRemoteContent } from '../services/remoteSyncService';
+import {
+  CHANGELOG_CACHE_KEY,
+  fetchRemoteChangelogMarkdown,
+} from '../services/remoteSyncService';
 import { AppText } from './AppText';
 import { SlideUpSheet } from './SlideUpSheet';
 import { TactilePressable } from './TactileButton';
@@ -346,14 +349,13 @@ export const ReleaseNotesSheet: React.FC<ReleaseNotesSheetProps> = React.memo(
       void defaultKvStore.getItem(CHANGELOG_CACHE_KEY).then((cached) => {
         if (alive && cached) setRemoteMarkdown(cached);
       });
-      void syncAllRemoteContent({
-        locale,
-        bustCache: false,
+      void fetchRemoteChangelogMarkdown({
+        bustCache: true,
         timeoutMs: GITHUB_CONFIG.requestTimeoutMs,
       })
         .then((res) => {
-          if (alive && res.changelogMarkdown) {
-            setRemoteMarkdown(res.changelogMarkdown);
+          if (alive && res.text) {
+            setRemoteMarkdown(res.text);
           }
         })
         .catch(() => {

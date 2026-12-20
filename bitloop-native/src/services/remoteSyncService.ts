@@ -9,12 +9,22 @@ import { fetchRemoteRedeemCodes, RemoteRedeemPayload } from './redeemService';
 export const ABOUT_CACHE_KEY = 'bitloop_remote_about_v1';
 export const CHANGELOG_CACHE_KEY = 'bitloop_remote_changelog_v1';
 
+export interface RemoteAboutSocialLink {
+  platform: string;
+  label: string;
+  handle: string;
+  url: string;
+}
+
 export interface RemoteAboutData {
-  version: string;
+  version?: string;
   latestVersion?: string;
   downloadUrl?: string;
+  updateUrl?: string;
   creatorName?: string;
-  bio?: string;
+  bio?: { id?: string; en?: string } | string;
+  subtext?: { id?: string; en?: string } | string;
+  socials?: RemoteAboutSocialLink[];
   releaseNotes?: { id?: string[]; en?: string[] } | string[];
 }
 
@@ -185,6 +195,7 @@ export async function checkLatestGitHubReleaseOffer(options?: {
     const res = await safeFetch(GITHUB_CONFIG.latestReleaseApiUrl, {
       timeoutMs,
       bustCache: false,
+      cache: 'no-store',
       fetchImpl: options?.fetchImpl,
     });
     if (!res.ok) return null;
@@ -199,9 +210,81 @@ export async function checkLatestGitHubReleaseOffer(options?: {
   }
 }
 
+export async function loadCachedAboutData(
+  store: KeyValueStore = defaultKvStore
+): Promise<RemoteAboutData | null> {
+  try {
+    const cached = await store.getItem(ABOUT_CACHE_KEY);
+    return cached ? (JSON.parse(cached) as RemoteAboutData) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchRemoteAboutData(options?: {
+  bustCache?: boolean;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  store?: KeyValueStore;
+}): Promise<{ data: RemoteAboutData | null; fetched: boolean }> {
+  const store = options?.store ?? defaultKvStore;
+  const timeoutMs = options?.timeoutMs ?? GITHUB_CONFIG.requestTimeoutMs;
+  const bustCache = options?.bustCache ?? true;
+
+  try {
+    const res = await safeFetch(GITHUB_CONFIG.aboutUrl, {
+      timeoutMs,
+      bustCache,
+      fetchImpl: options?.fetchImpl,
+    });
+    if (res.ok) {
+      const data = (await res.json()) as RemoteAboutData;
+      await store.setItem(ABOUT_CACHE_KEY, JSON.stringify(data));
+      return { data, fetched: true };
+    }
+  } catch {
+    // Fall back to cached copy
+  }
+  return { data: await loadCachedAboutData(store), fetched: false };
+}
+
+export async function fetchRemoteChangelogMarkdown(options?: {
+  bustCache?: boolean;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  store?: KeyValueStore;
+}): Promise<{ text: string | null; fetched: boolean }> {
+  const store = options?.store ?? defaultKvStore;
+  const timeoutMs = options?.timeoutMs ?? GITHUB_CONFIG.requestTimeoutMs;
+  const bustCache = options?.bustCache ?? true;
+
+  try {
+    const res = await safeFetch(GITHUB_CONFIG.rawChangelogUrl, {
+      timeoutMs,
+      bustCache,
+      fetchImpl: options?.fetchImpl,
+    });
+    if (res.ok) {
+      const text = await res.text();
+      if (text.trim()) {
+        await store.setItem(CHANGELOG_CACHE_KEY, text);
+        return { text, fetched: true };
+      }
+    }
+  } catch {
+    // Fall back to cached copy
+  }
+  try {
+    const cached = await store.getItem(CHANGELOG_CACHE_KEY);
+    return { text: cached, fetched: false };
+  } catch {
+    return { text: null, fetched: false };
+  }
+}
+
 /**
  * Runs a unified parallel GitHub sync (`about.json`, `CHANGELOG.md`, `league.json`,
- * `redeem.json`, and semver update check) with clean offline AsyncStorage fallback.
+ * `redeem.json`, and GitHub Releases semver update check) with clean AsyncStorage fallback.
  */
 export async function syncAllRemoteContent(options?: {
   locale?: AppLocale;
@@ -214,56 +297,22 @@ export async function syncAllRemoteContent(options?: {
   const store = options?.store ?? defaultKvStore;
   const locale = options?.locale ?? 'id';
   const timeoutMs = options?.timeoutMs ?? GITHUB_CONFIG.requestTimeoutMs;
-  const bustCache = options?.bustCache ?? false;
+  const bustCache = options?.bustCache ?? true;
 
   const [aboutRes, changelogRes, leaguesRes, redeemRes, ghReleaseOffer] = await Promise.all([
-    (async (): Promise<{ data: RemoteAboutData | null; fetched: boolean }> => {
-      try {
-        const res = await safeFetch(GITHUB_CONFIG.aboutUrl, {
-          timeoutMs,
-          bustCache,
-          fetchImpl: options?.fetchImpl,
-        });
-        if (res.ok) {
-          const data = (await res.json()) as RemoteAboutData;
-          await store.setItem(ABOUT_CACHE_KEY, JSON.stringify(data));
-          return { data, fetched: true };
-        }
-      } catch {
-        // Fallback below
-      }
-      try {
-        const cached = await store.getItem(ABOUT_CACHE_KEY);
-        return { data: cached ? (JSON.parse(cached) as RemoteAboutData) : null, fetched: false };
-      } catch {
-        return { data: null, fetched: false };
-      }
-    })(),
+    fetchRemoteAboutData({
+      timeoutMs,
+      bustCache,
+      fetchImpl: options?.fetchImpl,
+      store,
+    }),
 
-    (async (): Promise<{ text: string | null; fetched: boolean }> => {
-      try {
-        const res = await safeFetch(GITHUB_CONFIG.rawChangelogUrl, {
-          timeoutMs,
-          bustCache,
-          fetchImpl: options?.fetchImpl,
-        });
-        if (res.ok) {
-          const text = await res.text();
-          if (text.trim()) {
-            await store.setItem(CHANGELOG_CACHE_KEY, text);
-            return { text, fetched: true };
-          }
-        }
-      } catch {
-        // Fallback below
-      }
-      try {
-        const cached = await store.getItem(CHANGELOG_CACHE_KEY);
-        return { text: cached, fetched: false };
-      } catch {
-        return { text: null, fetched: false };
-      }
-    })(),
+    fetchRemoteChangelogMarkdown({
+      timeoutMs,
+      bustCache,
+      fetchImpl: options?.fetchImpl,
+      store,
+    }),
 
     syncLeaguesMetadataFromGitHub({
       timeoutMs,

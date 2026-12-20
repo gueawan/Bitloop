@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 import { useTheme } from '../context/ThemeContext';
@@ -6,6 +6,12 @@ import { GITHUB_CONFIG } from '../config/githubConfig';
 import { APP_NAME, APP_SEMVER, AppStrings } from '../l10n/strings';
 import { AppLocale } from '../models/types';
 import { triggerNativeHaptic } from '../services/audioService';
+import {
+  fetchRemoteAboutData,
+  loadCachedAboutData,
+  RemoteAboutData,
+  RemoteAboutSocialLink,
+} from '../services/remoteSyncService';
 import { AppText } from './AppText';
 import { SlideUpSheet } from './SlideUpSheet';
 import { TactilePressable } from './TactileButton';
@@ -54,45 +60,112 @@ const ExternalLinkSmallSvg: React.FC<{ color: string }> = ({ color }) => (
   </Svg>
 );
 
-const SOCIAL_LINKS = [
+const FALLBACK_SOCIAL_LINKS: readonly RemoteAboutSocialLink[] = [
   {
-    platform: 'github' as const,
+    platform: 'github',
     label: 'GitHub',
     handle: '@gueawan',
     url: 'https://github.com/gueawan',
   },
   {
-    platform: 'tiktok' as const,
+    platform: 'tiktok',
     label: 'TikTok',
     handle: '@gueawan',
     url: 'https://tiktok.com/@gueawan',
   },
   {
-    platform: 'instagram' as const,
+    platform: 'instagram',
     label: 'Instagram',
     handle: '@gueawan',
     url: 'https://instagram.com/gueawan',
   },
 ] as const;
 
+function resolveLocalizedAboutText(
+  field: { id?: string; en?: string } | string | undefined,
+  locale: AppLocale,
+  fallback: string
+): string {
+  if (typeof field === 'string' && field.trim()) return field.trim();
+  if (field && typeof field === 'object') {
+    const primary = field[locale];
+    if (typeof primary === 'string' && primary.trim()) return primary.trim();
+    const other = field[locale === 'id' ? 'en' : 'id'];
+    if (typeof other === 'string' && other.trim()) return other.trim();
+  }
+  return fallback;
+}
+
 /**
- * Exact 1:1 native port of `../src/components/AboutAwanModal.tsx` inside `SlideUpSheet`.
+ * Live GitHub-synced About sheet (`about.json` from `gueawan/Bitloop` branch `main`) inside `SlideUpSheet`.
+ * Paints immediately from cached/fallback data (0ms) and silently refreshes fresh `about.json` on open.
  */
 export const AboutAwanSheet: React.FC<AboutAwanSheetProps> = React.memo(
   ({ visible, locale, strings, hapticsEnabled, animationsEnabled, onClose }) => {
     const { theme } = useTheme();
     const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
+    const [remoteAbout, setRemoteAbout] = useState<RemoteAboutData | null>(null);
 
-    const subtitleText = locale === 'en' ? 'Created by Awan' : 'Dibuat oleh Awan';
-    const connectLabel = locale === 'en' ? 'CONNECT WITH AWAN' : 'TERHUBUNG DENGAN AWAN';
-    const bioText =
+    useEffect(() => {
+      if (!visible) return;
+      let alive = true;
+      void loadCachedAboutData().then((cached) => {
+        if (alive && cached) setRemoteAbout(cached);
+      });
+      void fetchRemoteAboutData({
+        bustCache: true,
+        timeoutMs: GITHUB_CONFIG.requestTimeoutMs,
+      })
+        .then((res) => {
+          if (alive && res.data) setRemoteAbout(res.data);
+        })
+        .catch(() => {
+          // Keep cached/fallback content gracefully
+        });
+      return () => {
+        alive = false;
+      };
+    }, [visible]);
+
+    const creatorName =
+      typeof remoteAbout?.creatorName === 'string' && remoteAbout.creatorName.trim()
+        ? remoteAbout.creatorName.trim()
+        : 'Awan';
+    const subtitleText =
+      locale === 'en' ? `Created by ${creatorName}` : `Dibuat oleh ${creatorName}`;
+    const connectLabel =
+      locale === 'en'
+        ? `CONNECT WITH ${creatorName.toUpperCase()}`
+        : `TERHUBUNG DENGAN ${creatorName.toUpperCase()}`;
+
+    const fallbackBio =
       locale === 'en'
         ? 'Hi! I am Awan, I built Bitloop to help people learn coding for free.'
         : 'Halo! Aku Awan, kubuat Bitloop supaya bisa membantu belajar koding tanpa berbayar wwkkw.';
-    const subtext =
+    const fallbackSubtext =
       locale === 'en'
         ? 'Zero ads, zero accounts, and all of your learning progress stays safely on your device.'
         : 'Tanpa iklan, tanpa akun, dan seluruh progres belajarmu tersimpan aman di perangkatmu.';
+
+    const bioText = resolveLocalizedAboutText(remoteAbout?.bio, locale, fallbackBio);
+    const subtext = resolveLocalizedAboutText(remoteAbout?.subtext, locale, fallbackSubtext);
+
+    const socialLinks = useMemo<readonly RemoteAboutSocialLink[]>(() => {
+      if (Array.isArray(remoteAbout?.socials) && remoteAbout.socials.length > 0) {
+        const valid = remoteAbout.socials.filter(
+          (item): item is RemoteAboutSocialLink =>
+            Boolean(
+              item &&
+                typeof item.label === 'string' &&
+                item.label.trim() &&
+                typeof item.url === 'string' &&
+                /^https?:\/\//i.test(item.url.trim())
+            )
+        );
+        if (valid.length > 0) return valid;
+      }
+      return FALLBACK_SOCIAL_LINKS;
+    }, [remoteAbout?.socials]);
 
     return (
       <>
@@ -168,9 +241,11 @@ export const AboutAwanSheet: React.FC<AboutAwanSheetProps> = React.memo(
               </AppText>
 
               <View style={styles.socialList}>
-                {SOCIAL_LINKS.map((item) => (
+                {socialLinks.map((item, idx) => {
+                  const platformKey = (item.platform || '').trim().toLowerCase();
+                  return (
                   <TactilePressable
-                    key={item.platform}
+                    key={`${platformKey}-${idx}`}
                     onPress={() => {
                       void triggerNativeHaptic('selection', hapticsEnabled);
                       void Linking.openURL(item.url);
@@ -187,12 +262,14 @@ export const AboutAwanSheet: React.FC<AboutAwanSheetProps> = React.memo(
                           { backgroundColor: theme.surface, borderColor: theme.border },
                         ]}
                       >
-                        {item.platform === 'github' ? (
+                        {platformKey === 'github' ? (
                           <GithubMarkSvg color={theme.accent} />
-                        ) : item.platform === 'tiktok' ? (
+                        ) : platformKey === 'tiktok' ? (
                           <TikTokMarkSvg color={theme.accent} />
-                        ) : (
+                        ) : platformKey === 'instagram' ? (
                           <InstagramMarkSvg color={theme.accent} />
+                        ) : (
+                          <ExternalLinkSmallSvg color={theme.accent} />
                         )}
                       </View>
                       <View style={styles.flexOne}>
@@ -200,13 +277,14 @@ export const AboutAwanSheet: React.FC<AboutAwanSheetProps> = React.memo(
                           {item.label}
                         </AppText>
                         <AppText style={{ fontSize: 12, color: theme.textMuted, marginTop: 1 }}>
-                          {item.handle}
+                          {item.handle || item.url}
                         </AppText>
                       </View>
                     </View>
                     <ExternalLinkSmallSvg color={theme.textMuted} />
                   </TactilePressable>
-                ))}
+                  );
+                })}
               </View>
             </View>
 

@@ -18,7 +18,7 @@ import { defaultKvStore, KeyValueStore } from './kvStore';
 import { getOrCreatePlayerId } from './leagueService';
 
 export const CLAIMED_REDEEM_CODES_KEY = 'claimedRedeemCodes';
-const REMOTE_REDEEM_CACHE_TTL_MS = 2 * 60 * 1000;
+const REMOTE_REDEEM_CACHE_TTL_MS = 60 * 1000;
 
 export interface RemoteRedeemEntry {
   code: string;

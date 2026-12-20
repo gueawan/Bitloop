@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Pressable,
@@ -31,16 +31,20 @@ interface SlideUpSheetProps {
   children: React.ReactNode;
 }
 
-const OPEN_MS = 240;
-const CLOSE_MS = 190;
+const OPEN_MS = 370;
+const OPEN_BACKDROP_MS = 320;
+const CLOSE_MS = 260;
+const CLOSE_BACKDROP_MS = 220;
+const OPEN_EASING = Easing.bezier(0.22, 1, 0.36, 1);
+const CLOSE_EASING = Easing.bezier(0.4, 0, 0.8, 1);
 
 /**
  * Unified GPU-only flush-to-bottom sheet (`Pengaturan`, `Edit Profil`, `Ganti Bagian`,
- * `Impor`, `Badge Detail`, `Legal`, `CheatSheet`):
+ * `Impor`, `Badge Detail`, `Legal`, `CheatSheet`, `About`, `Release Notes`):
  * - Anchored flush to `bottom: 0` strictly ABOVE Bottom Nav (ZERO dark bottom gap).
  * - Uses `mountedRef` + `requestAnimationFrame` start so Frame 0 always paints offscreen
- *   before gliding smoothly up (`250ms`, `Easing.out(Easing.cubic)`) and stays mounted
- *   until the full exit slide (`200ms`, `Easing.in(Easing.cubic)`) completes.
+ *   before gliding smoothly up (`370ms`, `Easing.bezier(0.22, 1, 0.36, 1)`) and stays mounted
+ *   until the full exit slide (`260ms`, `Easing.bezier(0.4, 0, 0.8, 1)`) completes.
  */
 export const SlideUpSheet: React.FC<SlideUpSheetProps> = ({
   visible,
@@ -65,14 +69,14 @@ export const SlideUpSheet: React.FC<SlideUpSheetProps> = ({
   const translateY = useSharedValue(sheetOffscreenY);
   const scrimOpacity = useSharedValue(0);
 
-  const finishUnmount = () => {
+  const finishUnmount = useCallback(() => {
     if (closeTimerRef.current) {
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
     mountedRef.current = false;
     setMounted(false);
-  };
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
@@ -118,11 +122,11 @@ export const SlideUpSheet: React.FC<SlideUpSheetProps> = ({
         if (animationsEnabled) {
           scrimOpacity.value = withDelay(
             openDelayMs,
-            withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) })
+            withTiming(1, { duration: OPEN_BACKDROP_MS, easing: Easing.out(Easing.cubic) })
           );
           translateY.value = withDelay(
             openDelayMs,
-            withTiming(0, { duration: OPEN_MS, easing: Easing.out(Easing.cubic) })
+            withTiming(0, { duration: OPEN_MS, easing: OPEN_EASING })
           );
         } else {
           scrimOpacity.value = withTiming(1, { duration: 100 });
@@ -132,21 +136,21 @@ export const SlideUpSheet: React.FC<SlideUpSheetProps> = ({
     } else if (mountedRef.current) {
       playNativeSfxAuto('sheetClose');
       if (animationsEnabled) {
-        scrimOpacity.value = withTiming(0, { duration: 185, easing: Easing.in(Easing.quad) });
+        scrimOpacity.value = withTiming(0, { duration: CLOSE_BACKDROP_MS, easing: Easing.in(Easing.quad) });
         translateY.value = withTiming(
           sheetOffscreenY,
-          { duration: CLOSE_MS, easing: Easing.in(Easing.cubic) },
+          { duration: CLOSE_MS, easing: CLOSE_EASING },
           (finished) => {
             if (finished) runOnJS(finishUnmount)();
           }
         );
-        closeTimerRef.current = setTimeout(finishUnmount, CLOSE_MS + 40);
+        closeTimerRef.current = setTimeout(finishUnmount, CLOSE_MS + 50);
       } else {
         scrimOpacity.value = 0;
         finishUnmount();
       }
     }
-  }, [visible, animationsEnabled, sheetOffscreenY, openDelayMs, scrimOpacity, translateY]);
+  }, [visible, animationsEnabled, sheetOffscreenY, openDelayMs, scrimOpacity, translateY, finishUnmount]);
 
   const dismissGesture = Gesture.Pan()
     .onUpdate((e) => {
@@ -158,7 +162,7 @@ export const SlideUpSheet: React.FC<SlideUpSheetProps> = ({
       if (e.translationY > 85 || e.velocityY > 680) {
         runOnJS(onClose)();
       } else {
-        translateY.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic) });
+        translateY.value = withTiming(0, { duration: 260, easing: OPEN_EASING });
       }
     });
 

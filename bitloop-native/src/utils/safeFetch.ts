@@ -44,15 +44,18 @@ export async function safeFetch(
     }
   }
 
-  // Never send custom headers or non-simple cache directives to raw.githubusercontent.com
-  // so Android WebView executes a pure CORS simple GET without triggering a failing OPTIONS preflight.
+  // On native React Native (OkHttp/NSURLSession) there is no browser CORS preflight.
+  // Combine `?t=` query param with `cache: 'no-store'` when `bustCache` is true so fresh
+  // GitHub raw content (`about.json`, `CHANGELOG.md`, `redeem.json`, `league.json`) never serves stale disk cache.
   const requestInit: RequestInit = isRawGitHubUrl(targetUrl)
     ? {
         method: init.method ?? 'GET',
+        ...(bustCache ? { cache: 'no-store' as RequestCache } : {}),
         signal: controller.signal,
       }
     : {
         ...init,
+        ...(bustCache && !init.cache ? { cache: 'no-store' as RequestCache } : {}),
         signal: controller.signal,
       };
 

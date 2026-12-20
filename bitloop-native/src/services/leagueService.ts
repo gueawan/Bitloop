@@ -612,7 +612,7 @@ export async function syncLeaguesMetadataFromGitHub(options?: {
     const response = await safeFetch(GITHUB_CONFIG.leagueUrl, {
       timeoutMs: options?.timeoutMs ?? GITHUB_CONFIG.requestTimeoutMs,
       fetchImpl: options?.fetchImpl,
-      bustCache: options?.bustCache ?? false,
+      bustCache: options?.bustCache ?? true,
     });
     if (response.ok) {
       const raw: unknown = await response.json();
