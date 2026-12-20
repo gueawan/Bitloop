@@ -3,7 +3,7 @@
   <h1>Bitloop</h1>
   <p>Aplikasi latihan koding interaktif untuk Android dan Web.</p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.4.0-FF8FA3?style=flat&labelColor=181214" alt="Versi 1.4.0" />
+    <img src="https://img.shields.io/badge/version-1.4.0-FF8FA3?style=flat&labelColor=181214" alt="Versi 1.6.1" />
     <img src="https://img.shields.io/badge/platform-Android%20%26%20Web-3B82F6?style=flat&labelColor=181214" alt="Platform Android dan Web" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-109E62?style=flat&labelColor=181214" alt="Lisensi CC BY-NC-SA 4.0" /></a>
     <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-6E56CF?style=flat&labelColor=181214" alt="Node >=20.0.0" />
