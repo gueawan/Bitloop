@@ -319,7 +319,7 @@ export interface RedeemRewardBundle {
 }
 
 /**
- * Applies a combined reward bundle (Offline PLN Token, Creator Token, or GitHub Event Code):
+ * Applies a combined reward bundle (Offline Crypto Token, Creator Token, or GitHub Event Code):
  * - Hearts strictly capped at maxHearts (5)
  * - Clues uncapped (unlimited)
  * - Points added to balance
@@ -628,7 +628,7 @@ export interface ComboMilestone {
 }
 
 /**
- * Evaluates Duolingo-style streak/combo milestones during a lesson.
+ * Evaluates interactive streak/combo milestones during a lesson.
  * - 3 in a row -> +10 Bonus XP & +10 Bonus Points
  * - 5 in a row -> +20 Bonus XP & +20 Bonus Points
  * - Perfect all-questions streak on final question -> +30 Bonus XP & +30 Bonus Points

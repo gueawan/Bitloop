@@ -2,6 +2,12 @@ name: Build Bitloop Native Android APK
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
   build-native-apk:
@@ -40,7 +46,7 @@ jobs:
       - name: Expo Prebuild (Android)
         working-directory: bitloop-native
         env:
-          EXPO_PUBLIC_PLN_TOKEN_SECRET: ${{ secrets.VITE_PLN_TOKEN_SECRET }}
+          EXPO_PUBLIC_REDEEM_TOKEN_SECRET: ${{ secrets.VITE_PLN_TOKEN_SECRET }}
         run: npx expo prebuild --platform android --clean --non-interactive
 
       - name: Configure Google Maven Central mirror (prevent Maven 429)
@@ -71,19 +77,35 @@ jobs:
       - name: Build Standalone Android Release APK (arm64-v8a)
         working-directory: bitloop-native/android
         env:
-          EXPO_PUBLIC_PLN_TOKEN_SECRET: ${{ secrets.VITE_PLN_TOKEN_SECRET }}
+          EXPO_PUBLIC_REDEEM_TOKEN_SECRET: ${{ secrets.VITE_PLN_TOKEN_SECRET }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 
-      - name: Rename APK artifact
+      - name: Resolve APK filename & prepare artifact
+        id: apk
         run: |
+          VERSION_TAG="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+            VERSION_TAG="v1.6.1"
+          fi
+          APK_NAME="Bitloop-Native-${VERSION_TAG}.apk"
           mkdir -p artifacts
-          cp bitloop-native/android/app/build/outputs/apk/release/app-release.apk artifacts/Bitloop-Native-v1.6.0.apk
+          cp bitloop-native/android/app/build/outputs/apk/release/app-release.apk "artifacts/${APK_NAME}"
+          echo "name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "path=artifacts/${APK_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload Bitloop-Native-v1.6.0.apk artifact
+      - name: Upload Bitloop-Native-v1.6.1.apk artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Bitloop-Native-v1.6.0.apk
-          path: artifacts/Bitloop-Native-v1.6.0.apk
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.path }}
           retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.apk.outputs.path }}
+          generate_release_notes: true
+          make_latest: true

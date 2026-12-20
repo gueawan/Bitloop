@@ -1228,7 +1228,7 @@ function BitloopRootShell({
           </LessonTransitionShell>
         ) : null}
 
-        {/* Shared Slide-Up Resource Shop & PLN Redeem Token Sheet */}
+        {/* Shared Slide-Up Resource Shop & Redeem Token Sheet */}
         <ResourceShopSheet
           visible={shopState.open}
           mode={shopState.mode}

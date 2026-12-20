@@ -28,28 +28,28 @@
       "url": "https://instagram.com/gueawan"
     }
   ],
-  "latestVersion": "1.6.0",
+  "latestVersion": "1.6.1",
   "releaseDate": "2026-12-20",
   "contentVersion": 1,
-  "updateUrl": "https://github.com/gueawan/Bitloop/releases",
+  "updateUrl": "https://github.com/gueawan/Bitloop/releases/latest",
   "releaseNotes": {
     "id": [
-      "Layar loading pembuka dengan pengecekan pembaruan otomatis dari GitHub Releases",
-      "Animasi sambutan boot-up setelah Onboarding, SFX hangat ala Duolingo, dan animasi kuis interaktif",
-      "Optimalisasi performa 60fps untuk Android 7.0+, slider Volume SFX ringan, dan perbaikan Ukuran Font Kode"
+      "Animasi mulut Bitty yang bergerak halus dan organik mengikuti ritme suara saat berbicara",
+      "Koleksi 17 efek suara interaksi (SFX) yang lebih kaya, hangat, dan responsif dengan preloading instan",
+      "Transisi tab spring bounce 60fps, transisi tema radial ripple tanpa blur, Guided Tour ringan, dan unduhan APK langsung dari GitHub Releases"
     ],
     "en": [
-      "Startup loading screen with automatic GitHub Releases update check",
-      "Post-onboarding boot-up welcome animation, warm Duolingo-style SFX, and interactive quiz animations",
-      "60fps optimization across Android 7.0+, UI-thread SFX volume slider, and reactive Code Font Size"
+      "Smooth organic talking mouth animation for Bitty synced to voice playback",
+      "Expanded 17-sound preloaded tactile SFX library across tabs, folders, sheets, toggles, themes, and quizzes",
+      "60fps spring-bounce tab transitions, zero-blur radial ripple theme switches, lightweight Guided Tour, and direct APK download links"
     ]
   },
   "content_version": 1,
-  "latest_apk_version": "1.6.0",
-  "apk_download_url": "https://github.com/gueawan/Bitloop/releases",
+  "latest_apk_version": "1.6.1",
+  "apk_download_url": "https://github.com/gueawan/Bitloop/releases/latest",
   "changelog": {
-    "id": "Bitloop Native v1.6.0: Startup update check, animasi boot-up, SFX hangat ala Duolingo, animasi kuis interaktif, dan optimalisasi 60fps Android 7.0+.",
-    "en": "Bitloop Native v1.6.0: Startup update check, boot-up welcome sequence, warm Duolingo-style SFX, interactive quiz animations, and 60fps Android 7.0+ optimization."
+    "id": "Bitloop Native v1.6.1: Animasi mulut Bitty saat berbicara, 17 efek suara interaksi instan, transisi tab spring bounce 60fps, transisi tema tanpa blur, dan unduhan APK langsung.",
+    "en": "Bitloop Native v1.6.1: Organic talking mouth animation for Bitty, 17 preloaded tactile SFX, spring-bounce tab transitions, zero-blur theme ripple, and direct APK updates."
   },
   "courses": []
 }

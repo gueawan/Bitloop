@@ -119,11 +119,29 @@ export function parseUpdateOfferFromGitHubRelease(
   const tagRaw = typeof obj.tag_name === 'string' ? obj.tag_name.trim() : '';
   if (!tagRaw || compareSemver(tagRaw, currentVersion) <= 0) return null;
 
+  // Prefer the first attached `.apk` release asset's direct `browser_download_url`
+  // so tapping "Update Sekarang" immediately starts downloading the APK on Android.
+  let directApkUrl = '';
+  if (Array.isArray(obj.assets)) {
+    for (const item of obj.assets) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      const assetName = typeof rec.name === 'string' ? rec.name.trim().toLowerCase() : '';
+      const assetUrl =
+        typeof rec.browser_download_url === 'string' ? rec.browser_download_url.trim() : '';
+      if (assetName.endsWith('.apk') && /^https?:\/\//i.test(assetUrl)) {
+        directApkUrl = assetUrl;
+        break;
+      }
+    }
+  }
+
   const htmlUrl = typeof obj.html_url === 'string' ? obj.html_url.trim() : '';
-  const downloadUrl =
-    htmlUrl && /^https?:\/\//i.test(htmlUrl)
-      ? htmlUrl
-      : `${GITHUB_CONFIG.releasesWebUrl}/latest`;
+  const downloadUrl = directApkUrl
+    ? directApkUrl
+    : htmlUrl && /^https?:\/\//i.test(htmlUrl)
+    ? htmlUrl
+    : `${GITHUB_CONFIG.releasesWebUrl}/latest`;
 
   const body = typeof obj.body === 'string' ? obj.body : '';
   const highlights: string[] = [];

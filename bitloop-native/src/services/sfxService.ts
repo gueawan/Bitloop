@@ -159,7 +159,7 @@ async function ensureSfxAudioMode(backend: NativeAudioBackend): Promise<void> {
 }
 
 /**
- * Preloads all 17 lightweight Duolingo-style `.wav` SFX players into memory on app startup
+ * Preloads all 17 lightweight tactile `.wav` SFX players into memory on app startup
  * so UI sounds, chimes, and fanfares fire with 0ms latency.
  */
 export async function preloadNativeSfx(options?: {
@@ -195,7 +195,7 @@ export async function preloadNativeSfx(options?: {
 }
 
 /**
- * Plays a preloaded Duolingo-style interaction SFX immediately (`0ms` latency when preloaded).
+ * Plays a preloaded tactile interaction SFX immediately (`0ms` latency when preloaded).
  * Strictly respects both `enabled` (`soundEnabled`) and `volumePercent` (`sfxVolume`).
  */
 export function playNativeSfx(

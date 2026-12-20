@@ -14,10 +14,10 @@ import {
 import { computeAchievements } from './utils/leagueEngine';
 import {
   deriveDeviceCode,
-  generatePlnToken,
-  PLN_DEV_TEST_FALLBACK_SECRET,
-  verifyPlnToken,
-} from './utils/plnToken';
+  generateCryptoToken,
+  REDEEM_DEV_TEST_FALLBACK_SECRET,
+  verifyCryptoToken,
+} from './utils/redeemToken';
 import {
   buildFirebaseTop15Url,
   fetchRealLeaderboard,
@@ -150,18 +150,18 @@ test('AsyncStorage persistence, debounced writes, and JSON backup preserve devic
   const reloaded = await loadUserProgress(store);
   assert.equal(reloaded.xp, 420);
 
-  const token = generatePlnToken({
+  const token = generateCryptoToken({
     tier: 'player',
     rewardType: 'points',
     rewardValue: 50,
     deviceCode,
     nonce: 101,
-    secret: PLN_DEV_TEST_FALLBACK_SECRET,
+    secret: REDEEM_DEV_TEST_FALLBACK_SECRET,
   }).token;
   const claimed = await redeemCode(token, {
     store,
     deviceCode,
-    secret: PLN_DEV_TEST_FALLBACK_SECRET,
+    secret: REDEEM_DEV_TEST_FALLBACK_SECRET,
   });
   assert.equal(claimed.status, 'success');
 
@@ -175,7 +175,7 @@ test('AsyncStorage persistence, debounced writes, and JSON backup preserve devic
   // Replay on imported device is strictly blocked
   const replay = await redeemCode(token, {
     store: freshStore,
-    secret: PLN_DEV_TEST_FALLBACK_SECRET,
+    secret: REDEEM_DEV_TEST_FALLBACK_SECRET,
   });
   assert.equal(replay.status, 'already_claimed');
 });
@@ -262,7 +262,7 @@ test('Firebase RTDB REST league: zero fake bots, ISO weekId, Top 15 URL, descend
   assert.equal(await loadPendingLeagueSync(store), null);
 });
 
-test('offline PLN-style 2-tier cryptographic tokens enforce tier isolation, device lock, tamper check & replay protection', async () => {
+test('offline 2-tier cryptographic tokens enforce tier isolation, device lock, tamper check & replay protection', async () => {
   const store = createMemoryKeyValueStore();
   const deviceA = deriveDeviceCode('device-alpha-1234');
   const deviceB = deriveDeviceCode('device-beta-5678');
@@ -270,31 +270,31 @@ test('offline PLN-style 2-tier cryptographic tokens enforce tier isolation, devi
 
   // Player tier cannot mint Creator-only reward
   assert.throws(() =>
-    generatePlnToken({
+    generateCryptoToken({
       tier: 'player',
       rewardType: 'creator_refill',
       rewardValue: 10,
-      secret: PLN_DEV_TEST_FALLBACK_SECRET,
+      secret: REDEEM_DEV_TEST_FALLBACK_SECRET,
     })
   );
 
   // Device-locked token works on Device A, rejected on Device B
-  const locked = generatePlnToken({
+  const locked = generateCryptoToken({
     tier: 'creator',
     rewardType: 'creator_bundle',
     rewardValue: 20,
     deviceCode: deviceA,
     nonce: 77,
-    secret: PLN_DEV_TEST_FALLBACK_SECRET,
+    secret: REDEEM_DEV_TEST_FALLBACK_SECRET,
   }).token;
 
-  assert.equal(verifyPlnToken(locked, deviceB, PLN_DEV_TEST_FALLBACK_SECRET).status, 'wrong_device');
-  assert.equal(verifyPlnToken(locked, deviceA, PLN_DEV_TEST_FALLBACK_SECRET).status, 'valid');
+  assert.equal(verifyCryptoToken(locked, deviceB, REDEEM_DEV_TEST_FALLBACK_SECRET).status, 'wrong_device');
+  assert.equal(verifyCryptoToken(locked, deviceA, REDEEM_DEV_TEST_FALLBACK_SECRET).status, 'valid');
 
   const ok = await redeemCode(locked, {
     store,
     deviceCode: deviceA,
-    secret: PLN_DEV_TEST_FALLBACK_SECRET,
+    secret: REDEEM_DEV_TEST_FALLBACK_SECRET,
   });
   assert.equal(ok.status, 'success');
   assert.equal(ok.tier, 'creator');
@@ -405,7 +405,7 @@ test('native audioService enforces single-channel anti-overlap, Indonesian-only 
   assert.equal(mp3Count, 77);
 });
 
-test('v1.6.0 preloaded Duolingo SFX assets (17 WAVs), Bitty reactive speaking state, GitHub Releases update parser & changelog tracking work cleanly', async () => {
+test('v1.6.1 preloaded tactile SFX assets (17 WAVs), Bitty reactive speaking state, direct APK GitHub Releases update parser & changelog tracking work cleanly', async () => {
   // 1. Verify all 17 bundled WAV SFX files exist
   const sfxRoot = path.resolve(process.cwd(), 'assets/audio/sfx');
   const expectedWavs = [
@@ -502,29 +502,57 @@ test('v1.6.0 preloaded Duolingo SFX assets (17 WAVs), Bitty reactive speaking st
   unsub();
   resetAudioServiceForTests();
 
-  // 3. GitHub Releases update offer parser
+  // 3. GitHub Releases update offer parser (direct .apk browser_download_url + html_url fallback)
   assert.equal(
-    parseUpdateOfferFromGitHubRelease({ tag_name: 'v1.6.0', html_url: 'https://github.com/gueawan/Bitloop/releases/tag/v1.6.0' }, '1.6.0', 'id'),
+    parseUpdateOfferFromGitHubRelease(
+      { tag_name: 'v1.6.1', html_url: 'https://github.com/gueawan/Bitloop/releases/tag/v1.6.1' },
+      '1.6.1',
+      'id'
+    ),
     null
   );
-  const offer = parseUpdateOfferFromGitHubRelease(
+  const directApkOffer = parseUpdateOfferFromGitHubRelease(
     {
       tag_name: 'v1.7.0',
       html_url: 'https://github.com/gueawan/Bitloop/releases/tag/v1.7.0',
+      assets: [
+        {
+          name: 'Bitloop-Native-v1.7.0.apk',
+          browser_download_url:
+            'https://github.com/gueawan/Bitloop/releases/download/v1.7.0/Bitloop-Native-v1.7.0.apk',
+        },
+      ],
       body: '- Fitur baru A\n- Perbaikan bug B',
     },
-    '1.6.0',
+    '1.6.1',
     'id'
   );
-  assert.ok(offer);
-  assert.equal(offer.latestVersion, '1.7.0');
-  assert.equal(offer.changelog.length, 2);
+  assert.ok(directApkOffer);
+  assert.equal(directApkOffer.latestVersion, '1.7.0');
+  assert.equal(
+    directApkOffer.downloadUrl,
+    'https://github.com/gueawan/Bitloop/releases/download/v1.7.0/Bitloop-Native-v1.7.0.apk'
+  );
+  assert.equal(directApkOffer.changelog.length, 2);
+
+  const fallbackOffer = parseUpdateOfferFromGitHubRelease(
+    {
+      tag_name: 'v1.7.0',
+      html_url: 'https://github.com/gueawan/Bitloop/releases/tag/v1.7.0',
+      assets: [],
+      body: '- Fitur baru A',
+    },
+    '1.6.1',
+    'id'
+  );
+  assert.ok(fallbackOffer);
+  assert.equal(fallbackOffer.downloadUrl, 'https://github.com/gueawan/Bitloop/releases/tag/v1.7.0');
 
   // 4. Post-boot changelog seen version persistence & wipe reset
   const store = createMemoryKeyValueStore();
   assert.equal(await getLastSeenChangelogVersion(store), null);
-  await markChangelogVersionSeen('v1.6.0', store);
-  assert.equal(await getLastSeenChangelogVersion(store), '1.6.0');
+  await markChangelogVersionSeen('v1.6.1', store);
+  assert.equal(await getLastSeenChangelogVersion(store), '1.6.1');
   await wipeAllAppData(store);
   assert.equal(await getLastSeenChangelogVersion(store), null);
 });

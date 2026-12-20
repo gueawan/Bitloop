@@ -1,5 +1,5 @@
 /**
- * Offline PLN-style 2-tier cryptographic redeem token engine (`BLP-XXXX-XXXX-XXXX-XXXX`).
+ * Offline 2-tier cryptographic redeem token engine (`BLP-XXXX-XXXX-XXXX-XXXX`).
  *
  * Binary layout (80 bits = 10 bytes = 16 Crockford Base32 chars):
  * - Byte 0: version (upper 4 bits: 0x10 = v1) | flags (lower 4 bits: bit0 = Device-Locked, bit1 = Creator tier)
@@ -14,33 +14,30 @@
  */
 
 export const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-export const PLN_TOKEN_VERSION = 1;
-export const PLN_FLAG_DEVICE_LOCKED = 0x01;
-export const PLN_FLAG_CREATOR_TIER = 0x02;
+export const CRYPTO_TOKEN_VERSION = 1;
+export const CRYPTO_FLAG_DEVICE_LOCKED = 0x01;
+export const CRYPTO_FLAG_CREATOR_TIER = 0x02;
 
-// Harmless dev/test-only fallback used solely when EXPO_PUBLIC_PLN_TOKEN_SECRET is unset in unit tests.
-// Production Android APK builds inject EXPO_PUBLIC_PLN_TOKEN_SECRET via GitHub Actions Secrets.
-export const PLN_DEV_TEST_FALLBACK_SECRET = 'bitloop-dev-test-secret-not-for-prod';
+// Harmless dev/test-only fallback used solely when EXPO_PUBLIC_REDEEM_TOKEN_SECRET is unset in unit tests.
+// Production Android APK builds inject EXPO_PUBLIC_REDEEM_TOKEN_SECRET via GitHub Actions Secrets.
+export const REDEEM_DEV_TEST_FALLBACK_SECRET = 'bitloop-dev-test-secret-not-for-prod';
 
-export function getPlnTokenSecret(): string {
+export function getRedeemTokenSecret(): string {
   try {
     const envSecret =
       typeof process !== 'undefined'
-        ? (
-            process.env?.EXPO_PUBLIC_PLN_TOKEN_SECRET ??
-            process.env?.VITE_PLN_TOKEN_SECRET
-          )?.trim()
+        ? process.env?.EXPO_PUBLIC_REDEEM_TOKEN_SECRET?.trim()
         : undefined;
     if (envSecret) return envSecret;
   } catch {
     // Ignore env lookup errors
   }
-  return PLN_DEV_TEST_FALLBACK_SECRET;
+  return REDEEM_DEV_TEST_FALLBACK_SECRET;
 }
 
-export type PlnTokenTier = 'player' | 'creator';
+export type RedeemTokenTier = 'player' | 'creator';
 
-export type PlnRewardTypeName =
+export type RedeemRewardTypeName =
   | 'points'
   | 'clues'
   | 'hearts'
@@ -50,15 +47,15 @@ export type PlnRewardTypeName =
   | 'creator_bundle'
   | 'creator_unlock_all';
 
-export interface PlnRewardTypeMeta {
+export interface RedeemRewardTypeMeta {
   code: number;
-  name: PlnRewardTypeName;
+  name: RedeemRewardTypeName;
   creatorOnly: boolean;
   labelId: string;
   labelEn: string;
 }
 
-export const PLN_REWARD_TYPES: readonly PlnRewardTypeMeta[] = [
+export const REDEEM_REWARD_TYPES: readonly RedeemRewardTypeMeta[] = [
   { code: 0x01, name: 'points', creatorOnly: false, labelId: 'Bonus Poin', labelEn: 'Points Bonus' },
   { code: 0x02, name: 'clues', creatorOnly: false, labelId: 'Bonus Clue', labelEn: 'Clues Bonus' },
   { code: 0x03, name: 'hearts', creatorOnly: false, labelId: 'Bonus Hati', labelEn: 'Hearts Bonus' },
@@ -93,11 +90,11 @@ export const PLN_REWARD_TYPES: readonly PlnRewardTypeMeta[] = [
   },
 ] as const;
 
-const REWARD_BY_CODE = new Map<number, PlnRewardTypeMeta>(
-  PLN_REWARD_TYPES.map((entry) => [entry.code, entry])
+const REWARD_BY_CODE = new Map<number, RedeemRewardTypeMeta>(
+  REDEEM_REWARD_TYPES.map((entry) => [entry.code, entry])
 );
-const REWARD_BY_NAME = new Map<PlnRewardTypeName, PlnRewardTypeMeta>(
-  PLN_REWARD_TYPES.map((entry) => [entry.name, entry])
+const REWARD_BY_NAME = new Map<RedeemRewardTypeName, RedeemRewardTypeMeta>(
+  REDEEM_REWARD_TYPES.map((entry) => [entry.name, entry])
 );
 
 const CROCKFORD_DECODE_MAP: Record<string, number> = (() => {
@@ -314,11 +311,11 @@ export function decodeCrockford80Bit(raw16: string): Uint8Array | null {
   return outIdx === 10 ? out : null;
 }
 
-export function formatPlnToken(raw16: string): string {
+export function formatCryptoToken(raw16: string): string {
   return `BLP-${raw16.slice(0, 4)}-${raw16.slice(4, 8)}-${raw16.slice(8, 12)}-${raw16.slice(12, 16)}`;
 }
 
-export function extractNormalizedPln16(rawInput: string): string | null {
+export function extractNormalizedCrypto16(rawInput: string): string | null {
   const cleaned = rawInput
     .trim()
     .toUpperCase()
@@ -332,10 +329,10 @@ export function extractNormalizedPln16(rawInput: string): string | null {
   return normalized;
 }
 
-export function isPlnTokenInput(rawInput: string): boolean {
+export function isCryptoTokenInput(rawInput: string): boolean {
   const trimmed = rawInput.trim().toUpperCase();
   if (trimmed.startsWith('BLP-')) return true;
-  return extractNormalizedPln16(trimmed) !== null;
+  return extractNormalizedCrypto16(trimmed) !== null;
 }
 
 function computeTruncatedSig4(
@@ -363,21 +360,21 @@ function constantTimeEqual4(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-export interface GeneratePlnTokenOptions {
-  tier: PlnTokenTier;
-  rewardType: PlnRewardTypeName;
+export interface GenerateCryptoTokenOptions {
+  tier: RedeemTokenTier;
+  rewardType: RedeemRewardTypeName;
   rewardValue: number;
   deviceCode?: string;
   nonce?: number;
   secret?: string;
 }
 
-export function generatePlnToken(options: GeneratePlnTokenOptions): {
+export function generateCryptoToken(options: GenerateCryptoTokenOptions): {
   token: string;
   canonical: string;
-  tier: PlnTokenTier;
+  tier: RedeemTokenTier;
   deviceLocked: boolean;
-  rewardType: PlnRewardTypeName;
+  rewardType: RedeemRewardTypeName;
   rewardValue: number;
   nonce: number;
 } {
@@ -396,8 +393,8 @@ export function generatePlnToken(options: GeneratePlnTokenOptions): {
 
   const deviceLocked = Boolean(normalizedDevice);
   const flags =
-    (deviceLocked ? PLN_FLAG_DEVICE_LOCKED : 0) |
-    (options.tier === 'creator' ? PLN_FLAG_CREATOR_TIER : 0);
+    (deviceLocked ? CRYPTO_FLAG_DEVICE_LOCKED : 0) |
+    (options.tier === 'creator' ? CRYPTO_FLAG_CREATOR_TIER : 0);
 
   const rewardValue = Math.max(0, Math.min(65535, Math.floor(options.rewardValue)));
   const nonce =
@@ -406,7 +403,7 @@ export function generatePlnToken(options: GeneratePlnTokenOptions): {
       : Math.floor(Math.random() * 65536);
 
   const bytes = new Uint8Array(10);
-  bytes[0] = ((PLN_TOKEN_VERSION & 0x0f) << 4) | (flags & 0x0f);
+  bytes[0] = ((CRYPTO_TOKEN_VERSION & 0x0f) << 4) | (flags & 0x0f);
   bytes[1] = meta.code & 0xff;
   bytes[2] = (rewardValue >>> 8) & 0xff;
   bytes[3] = rewardValue & 0xff;
@@ -416,12 +413,12 @@ export function generatePlnToken(options: GeneratePlnTokenOptions): {
   const sig4 = computeTruncatedSig4(
     bytes.slice(0, 6),
     normalizedDevice,
-    options.secret ?? getPlnTokenSecret()
+    options.secret ?? getRedeemTokenSecret()
   );
   bytes.set(sig4, 6);
 
   const raw16 = encodeCrockford80Bit(bytes);
-  const formatted = formatPlnToken(raw16);
+  const formatted = formatCryptoToken(raw16);
 
   return {
     token: formatted,
@@ -434,25 +431,25 @@ export function generatePlnToken(options: GeneratePlnTokenOptions): {
   };
 }
 
-export type PlnVerifyStatus = 'valid' | 'wrong_device' | 'unauthorized_tier' | 'invalid';
+export type CryptoTokenVerifyStatus = 'valid' | 'wrong_device' | 'unauthorized_tier' | 'invalid';
 
-export interface PlnVerifyResult {
-  status: PlnVerifyStatus;
+export interface CryptoTokenVerifyResult {
+  status: CryptoTokenVerifyStatus;
   canonical?: string;
-  tier?: PlnTokenTier;
+  tier?: RedeemTokenTier;
   deviceLocked?: boolean;
-  rewardType?: PlnRewardTypeName;
+  rewardType?: RedeemRewardTypeName;
   rewardValue?: number;
   nonce?: number;
-  meta?: PlnRewardTypeMeta;
+  meta?: RedeemRewardTypeMeta;
 }
 
-export function verifyPlnToken(
+export function verifyCryptoToken(
   rawInput: string,
   currentDeviceCode: string,
-  secret: string = getPlnTokenSecret()
-): PlnVerifyResult {
-  const raw16 = extractNormalizedPln16(rawInput);
+  secret: string = getRedeemTokenSecret()
+): CryptoTokenVerifyResult {
+  const raw16 = extractNormalizedCrypto16(rawInput);
   if (!raw16) {
     return { status: 'invalid' };
   }
@@ -464,15 +461,15 @@ export function verifyPlnToken(
 
   const version = (bytes[0] >>> 4) & 0x0f;
   const flags = bytes[0] & 0x0f;
-  if (version !== PLN_TOKEN_VERSION) {
+  if (version !== CRYPTO_TOKEN_VERSION) {
     return { status: 'invalid' };
   }
   if ((flags & ~0x03) !== 0) {
     return { status: 'invalid' };
   }
 
-  const deviceLocked = (flags & PLN_FLAG_DEVICE_LOCKED) !== 0;
-  const tier: PlnTokenTier = (flags & PLN_FLAG_CREATOR_TIER) !== 0 ? 'creator' : 'player';
+  const deviceLocked = (flags & CRYPTO_FLAG_DEVICE_LOCKED) !== 0;
+  const tier: RedeemTokenTier = (flags & CRYPTO_FLAG_CREATOR_TIER) !== 0 ? 'creator' : 'player';
 
   const rewardCode = bytes[1];
   const meta = REWARD_BY_CODE.get(rewardCode);
@@ -507,7 +504,7 @@ export function verifyPlnToken(
 
   return {
     status: 'valid',
-    canonical: formatPlnToken(raw16),
+    canonical: formatCryptoToken(raw16),
     tier,
     deviceLocked,
     rewardType: meta.name,

@@ -1,4 +1,4 @@
-import { sha256HexSync } from './plnToken';
+import { sha256HexSync } from './redeemToken';
 
 export interface RedeemTokenVerificationResult {
   valid: boolean;

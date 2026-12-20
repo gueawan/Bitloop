@@ -175,7 +175,7 @@ export async function markChangelogVersionSeen(
 
 /**
  * Builds portable JSON backup preserving `devicePlayerId` (6-char Device Code + League identity)
- * and `claimedRedeemCodes` (offline PLN replay protection).
+ * and `claimedRedeemCodes` (offline cryptographic token replay protection).
  */
 export async function buildProgressBackupPayload(
   progress: UserProgress,

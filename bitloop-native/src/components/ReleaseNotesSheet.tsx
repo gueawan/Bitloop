@@ -64,14 +64,25 @@ const BUNDLED_FALLBACK_RELEASES: Record<AppLocale, ReleaseEntry[]> = {
   id: [
     {
       version: `v${APP_SEMVER}`,
-      title: 'Startup Update Check, Boot-Up Welcome, SFX Duolingo & Performa 60fps Android 7.0+',
+      title: 'Animasi Mulut Bitty, 17 SFX Interaktif, Transisi 60fps & Unduhan APK Langsung',
+      publishedAt: '2026-12-20',
+      changes: [
+        { tag: 'NEW', text: 'Animasi mulut Bitty yang bergerak halus dan organik mengikuti ritme suara saat berbicara.' },
+        { tag: 'NEW', text: 'Koleksi efek suara interaksi (SFX) yang jauh lebih kaya dan variatif (ketuk tombol, pindah tab, buka/tutup folder, bottom sheet, toggle ON/OFF, ganti tema, sapaan Bitty, pilih/lepas balok kuis, hingga suara hadiah) dengan preloading instan.' },
+        { tag: 'IMPROVED', text: 'Transisi perpindahan tab lebih luwes dengan efek spring bounce halus yang tetap ringan 60fps.' },
+        { tag: 'IMPROVED', text: 'Optimalisasi transisi Guided Tour, transisi tema gelap/terang tanpa blur (radial ripple), penyempurnaan animasi kertas keluar-masuk folder, serta tautan unduh APK langsung dari GitHub Releases.' },
+      ],
+    },
+    {
+      version: 'v1.6.0',
+      title: 'Startup Update Check, Boot-Up Welcome, SFX Interaktif & Performa 60fps Android 7.0+',
       publishedAt: '2026-12-20',
       changes: [
         { tag: 'NEW', text: 'Layar loading pembuka dengan pengecekan pembaruan otomatis dari GitHub Releases (popup Update Sekarang / Nanti Dulu).' },
         { tag: 'NEW', text: 'Animasi sambutan ala komputer menyala (boot-up sequence) setelah menyelesaikan pemilihan awal (Onboarding).' },
-        { tag: 'NEW', text: 'Efek suara interaksi (SFX) baru yang hangat dan responsif ala Duolingo (termasuk suara ketuk, jawaban benar/kombo, salah, dan selesai level) dengan preloading instan.' },
+        { tag: 'NEW', text: 'Efek suara interaksi (SFX) baru yang hangat, interaktif, dan responsif (termasuk suara ketuk, jawaban benar/kombo, salah, dan selesai level) dengan preloading instan.' },
         { tag: 'NEW', text: 'Animasi interaktif khusus untuk setiap tipe soal kuis (Susun Blok, Pilihan Ganda, Isian/Ketik Kode, Perbaiki Bug, serta animasi umpan balik benar & getar salah).' },
-        { tag: 'IMPROVED', text: 'Optimalisasi performa 60fps menyeluruh untuk berbagai perangkat Android (Android 7.0+): transisi ganti tema gelap/terang lebih ringan dengan snapshot resolusi optimal, perpindahan tab geser arah (directional slide) responsif, animasi kartu level, Ganti Bagian, serta animasi kertas folder lebih solid tanpa fade aneh.' },
+        { tag: 'IMPROVED', text: 'Optimalisasi performa 60fps menyeluruh untuk berbagai perangkat Android (Android 7.0+): transisi ganti tema gelap/terang lebih ringan, perpindahan tab geser arah (directional slide) responsif, animasi kartu level, Ganti Bagian, serta animasi kertas folder lebih solid tanpa fade aneh.' },
         { tag: 'FIX', text: 'Perbaikan slider Volume SFX agar ringan digeser di UI thread, penerapan pengaturan Ukuran Font Kode di seluruh blok kuis & ringkasan sintaks, perbaikan overlap ikon Bottom Nav, serta audit menyeluruh Liga, About, Changelog, Privasi, dan Ketentuan.' },
       ],
     },
@@ -111,14 +122,25 @@ const BUNDLED_FALLBACK_RELEASES: Record<AppLocale, ReleaseEntry[]> = {
   en: [
     {
       version: `v${APP_SEMVER}`,
-      title: 'Startup Update Check, Boot-Up Welcome, Duolingo SFX & 60fps Android 7.0+ Optimization',
+      title: 'Organic Bitty Talking Mouth, 17 Interactive SFX, 60fps Transitions & Direct APK Updates',
+      publishedAt: '2026-12-20',
+      changes: [
+        { tag: 'NEW', text: 'Smooth organic talking mouth animation for Bitty synced to voice playback.' },
+        { tag: 'NEW', text: 'Expanded 17-sound preloaded tactile SFX library (buttons, tab switch, folder open/close, bottom sheets, ON/OFF toggles, theme switch, Bitty boop, quiz block pick/remove, and rewards).' },
+        { tag: 'IMPROVED', text: 'Smoother tab switching with a subtle 60fps UI-thread spring bounce.' },
+        { tag: 'IMPROVED', text: 'Lightweight 60fps Guided Tour transitions, zero-blur radial ripple theme switches, pocket-lip folder paper clipping, and direct APK downloads from GitHub Releases.' },
+      ],
+    },
+    {
+      version: 'v1.6.0',
+      title: 'Startup Update Check, Boot-Up Welcome, Interactive SFX & 60fps Android 7.0+ Optimization',
       publishedAt: '2026-12-20',
       changes: [
         { tag: 'NEW', text: 'Animated startup loading screen with automatic GitHub Releases update check (Update Now / Later popup).' },
         { tag: 'NEW', text: 'Terminal-style computer boot-up welcome animation right after finishing Onboarding.' },
-        { tag: 'NEW', text: 'Warm, responsive Duolingo-style interaction SFX (tap, correct/combo chime, soft wrong thud, level victory fanfare) preloaded at startup.' },
+        { tag: 'NEW', text: 'Warm, responsive tactile interaction SFX (tap, correct/combo chime, soft wrong thud, level victory fanfare) preloaded at startup.' },
         { tag: 'NEW', text: 'Dedicated tactile quiz animations for every exercise type (Arrange Blocks, Multiple Choice, Type Code, Bug Hunter, plus correct pulse and wrong shake feedback).' },
-        { tag: 'IMPROVED', text: 'Full 60fps optimization across Android 7.0+ devices: half-resolution circular theme reveal, directional tab slide, smooth level card expand, memoized Section Switcher, and solid folder paper flight.' },
+        { tag: 'IMPROVED', text: 'Full 60fps optimization across Android 7.0+ devices: lighter theme switches, directional tab slide, smooth level card expand, memoized Section Switcher, and solid folder paper flight.' },
         { tag: 'FIX', text: 'UI-thread Volume SFX slider, reactive Code Font Size across all quiz blocks and syntax cheat sheets, zero Bottom Nav pill overlap, and full League/About/Legal audit.' },
       ],
     },
@@ -309,7 +331,7 @@ function isVersionAtLeast(candidate: string, minimum: string): boolean {
 
 /**
  * Exact 1:1 native port of `../src/components/ReleaseNotesModal.tsx`
- * opened by tapping the `v1.6.0` version pill on Home or once after boot-up / upgrade.
+ * opened by tapping the `v1.6.1` version pill on Home or once after boot-up / upgrade.
  */
 export const ReleaseNotesSheet: React.FC<ReleaseNotesSheetProps> = React.memo(
   ({ visible, locale, strings, hapticsEnabled, animationsEnabled, onStartLearning, onClose }) => {
@@ -348,7 +370,7 @@ export const ReleaseNotesSheet: React.FC<ReleaseNotesSheetProps> = React.memo(
         const parsed = parseChangelogMarkdown(remoteMarkdown);
         if (parsed.length > 0) {
           // If remote CHANGELOG.md is already on current app version or newer, show it directly;
-          // otherwise prepend the current bundled release entry so pre-push builds always show v1.6.0.
+          // otherwise prepend the current bundled release entry so pre-push builds always show v1.6.1.
           if (isVersionAtLeast(parsed[0].version, APP_SEMVER)) {
             return parsed;
           }
@@ -377,7 +399,7 @@ export const ReleaseNotesSheet: React.FC<ReleaseNotesSheetProps> = React.memo(
         animationsEnabled={animationsEnabled}
         maxHeightRatio={0.88}
       >
-        {/* Header: Logo + Bitloop + solid accent v1.6.0 badge + Close X */}
+        {/* Header: Logo + Bitloop + solid accent v1.6.1 badge + Close X */}
         <View style={[styles.header, { borderBottomColor: theme.border }]}>
           <View style={styles.headerLeft}>
             <View style={[styles.logoBox, { backgroundColor: theme.bg, borderColor: theme.border }]}>

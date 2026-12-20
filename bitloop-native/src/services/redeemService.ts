@@ -2,13 +2,13 @@ import { GITHUB_CONFIG } from '../config/githubConfig';
 import { CREATOR_REDEEM_REWARD, CREATOR_TOKEN_HASHES } from '../config/tokens';
 import { RedeemRewardBundle } from '../utils/lessonEngine';
 import {
+  CryptoTokenVerifyResult,
   deriveDeviceCode,
-  isPlnTokenInput,
-  PlnTokenTier,
-  PlnVerifyResult,
+  isCryptoTokenInput,
+  RedeemTokenTier,
   sha256HexSync,
-  verifyPlnToken,
-} from '../utils/plnToken';
+  verifyCryptoToken,
+} from '../utils/redeemToken';
 import {
   USED_TOKENS_STORAGE_KEY,
   verifyRedeemToken,
@@ -42,8 +42,8 @@ export type RedeemServiceStatus =
 
 export interface RedeemServiceResult {
   status: RedeemServiceStatus;
-  source?: 'offline_pln' | 'creator' | 'github' | 'legacy';
-  tier?: PlnTokenTier;
+  source?: 'offline_crypto' | 'creator' | 'github' | 'legacy';
+  tier?: RedeemTokenTier;
   code?: string;
   label?: string;
   reward?: RedeemRewardBundle;
@@ -143,7 +143,7 @@ async function markUsedLegacyTokenHash(hash: string, store: KeyValueStore): Prom
   await store.setItem(USED_TOKENS_STORAGE_KEY, JSON.stringify([...existing, hash]));
 }
 
-function mapPlnRewardToBundle(verified: PlnVerifyResult): RedeemRewardBundle | null {
+function mapCryptoRewardToBundle(verified: CryptoTokenVerifyResult): RedeemRewardBundle | null {
   if (verified.status !== 'valid' || !verified.rewardType) return null;
   const val = Math.max(0, Math.floor(verified.rewardValue ?? 0));
 
@@ -256,7 +256,7 @@ export function clearRemoteRedeemCache(): void {
 
 /**
  * Unified 4-stage redeem evaluator:
- * 1. Offline PLN-style 2-tier HMAC-SHA256 tokens (`BLP-XXXX-XXXX-XXXX-XXXX`, replay-protected)
+ * 1. Offline 2-tier HMAC-SHA256 cryptographic tokens (`BLP-XXXX-XXXX-XXXX-XXXX`, replay-protected)
  * 2. Creator SHA-256 hashes (never expires, unlimited reuse)
  * 3. Legacy pre-hashed offline tokens
  * 4. GitHub `redeem.json` event codes (UTC expiry + single-use per device)
@@ -275,10 +275,10 @@ export async function redeemCode(
     ? options.claimedCodes.map((c) => normalizeRedeemInput(c))
     : await loadClaimedRedeemCodes(store);
 
-  // Stage 1: Offline PLN-style 2-tier cryptographic token
-  if (isPlnTokenInput(normalized)) {
+  // Stage 1: Offline 2-tier cryptographic token
+  if (isCryptoTokenInput(normalized)) {
     const deviceCode = options?.deviceCode ?? (await getMyDeviceCode(store));
-    const verified = verifyPlnToken(normalized, deviceCode, options?.secret);
+    const verified = verifyCryptoToken(normalized, deviceCode, options?.secret);
 
     if (verified.status === 'wrong_device') {
       return { status: 'wrong_device' };
@@ -289,16 +289,16 @@ export async function redeemCode(
     if (verified.status === 'valid' && verified.canonical) {
       const canonical = normalizeRedeemInput(verified.canonical);
       if (claimedList.includes(canonical)) {
-        return { status: 'already_claimed', source: 'offline_pln', code: canonical };
+        return { status: 'already_claimed', source: 'offline_crypto', code: canonical };
       }
-      const reward = mapPlnRewardToBundle(verified);
+      const reward = mapCryptoRewardToBundle(verified);
       if (!reward) {
         return { status: 'invalid' };
       }
       await markRedeemCodeClaimed(canonical, store);
       return {
         status: 'success',
-        source: 'offline_pln',
+        source: 'offline_crypto',
         tier: verified.tier,
         code: canonical,
         label: verified.meta?.labelId,

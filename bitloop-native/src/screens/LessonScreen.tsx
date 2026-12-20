@@ -82,7 +82,7 @@ interface LessonScreenProps {
 }
 
 /**
- * Duolingo-style spring pop for placed word-bank chips (`scale: 0.85 -> 1.04 -> 1`, `translateY: 10 -> 0`).
+ * Tactile spring pop for placed word-bank chips (`scale: 0.85 -> 1.04 -> 1`, `translateY: 10 -> 0`).
  */
 const PopPlacedChip: React.FC<{
   animationsEnabled: boolean;
