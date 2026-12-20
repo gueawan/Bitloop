@@ -794,7 +794,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               </View>
               <ToggleSwitch
                 value={Boolean(settings.notificationsEnabled)}
-                onValueChange={(val) => void handleToggleNotifications(val)}
+                onValueChange={(val) => {
+                  playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
+                  void handleToggleNotifications(val);
+                }}
                 accessibilityLabel={strings.notificationsToggle}
               />
             </View>
@@ -904,7 +907,9 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                   void triggerNativeHaptic('selection', hapticsOn);
                   onUpdateSettings({ soundEnabled: val });
                   if (val) {
-                    playNativeSfx('tap', true, settings.sfxVolume ?? 70);
+                    playNativeSfx('toggleOn', true, settings.sfxVolume ?? 70);
+                  } else {
+                    playNativeSfx('toggleOff', true, settings.sfxVolume ?? 70);
                   }
                 }}
                 accessibilityLabel={strings.soundEffects}
@@ -942,6 +947,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                 disabled={!voiceSupported}
                 onValueChange={(val) => {
                   if (!val) stopBittyVoice();
+                  playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
                   onUpdateSettings({ bittyVoiceEnabled: val });
                 }}
                 accessibilityLabel={strings.bittyVoiceToggle}
@@ -962,7 +968,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               </View>
               <ToggleSwitch
                 value={settings.hapticsEnabled}
-                onValueChange={(val) => onUpdateSettings({ hapticsEnabled: val })}
+                onValueChange={(val) => {
+                  playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
+                  onUpdateSettings({ hapticsEnabled: val });
+                }}
                 accessibilityLabel={strings.hapticFeedback}
               />
             </View>
@@ -981,7 +990,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               </View>
               <ToggleSwitch
                 value={settings.animationsEnabled}
-                onValueChange={(val) => onUpdateSettings({ animationsEnabled: val })}
+                onValueChange={(val) => {
+                  playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
+                  onUpdateSettings({ animationsEnabled: val });
+                }}
                 accessibilityLabel={strings.animationsToggle}
               />
             </View>
@@ -1000,7 +1012,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               </View>
               <ToggleSwitch
                 value={settings.motivationalMessagesEnabled}
-                onValueChange={(val) => onUpdateSettings({ motivationalMessagesEnabled: val })}
+                onValueChange={(val) => {
+                  playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
+                  onUpdateSettings({ motivationalMessagesEnabled: val });
+                }}
                 accessibilityLabel={strings.motivationalToggle}
               />
             </View>

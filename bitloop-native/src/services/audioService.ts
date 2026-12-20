@@ -3,14 +3,26 @@ import { BittyVoiceClipId, resolveNativeBittyAsset } from './audioAssetMap';
 
 export type { BittyVoiceClipId } from './audioAssetMap';
 
+export interface NativeVoiceStatusEvent {
+  playing?: boolean;
+  didJustFinish?: boolean;
+  currentTime?: number;
+  duration?: number;
+}
+
 export interface NativeVoicePlayerHandle {
   volume: number;
+  duration?: number;
   play: () => void;
   pause: () => void;
   seekTo?: (seconds: number) => Promise<void> | void;
   replace?: (source: number) => void;
   remove?: () => void;
   release?: () => void;
+  addListener?: (
+    eventName: string,
+    cb: (status: NativeVoiceStatusEvent) => void
+  ) => { remove?: () => void } | void;
 }
 
 export interface NativeAudioBackend {
@@ -34,8 +46,35 @@ export interface PlayBittyVoiceOptions {
 export type HapticFeedbackKind = 'tap' | 'correct' | 'wrong' | 'levelUp' | 'selection';
 
 let activeVoicePlayer: NativeVoicePlayerHandle | null = null;
+let activeStatusSub: { remove?: () => void } | null = null;
+let activeFinishTimer: ReturnType<typeof setTimeout> | null = null;
 let audioModeConfigured = false;
 let playbackSeq = 0;
+let bittySpeaking = false;
+const speakingListeners = new Set<(speaking: boolean) => void>();
+
+function setBittySpeaking(next: boolean): void {
+  if (bittySpeaking === next) return;
+  bittySpeaking = next;
+  for (const listener of speakingListeners) {
+    try {
+      listener(next);
+    } catch {
+      // Ignore subscriber error
+    }
+  }
+}
+
+export function isBittySpeakingNow(): boolean {
+  return bittySpeaking;
+}
+
+export function subscribeBittySpeaking(listener: (speaking: boolean) => void): () => void {
+  speakingListeners.add(listener);
+  return () => {
+    speakingListeners.delete(listener);
+  };
+}
 
 /**
  * Perceptual volume curve calibrated for real Android phone speakers:
@@ -88,6 +127,19 @@ function getExpoAudioBackend(): NativeAudioBackend | null {
  */
 export function stopBittyVoice(): void {
   playbackSeq += 1;
+  if (activeFinishTimer !== null) {
+    clearTimeout(activeFinishTimer);
+    activeFinishTimer = null;
+  }
+  if (activeStatusSub) {
+    try {
+      activeStatusSub.remove?.();
+    } catch {
+      // Ignore listener removal errors
+    }
+    activeStatusSub = null;
+  }
+  setBittySpeaking(false);
   const current = activeVoicePlayer;
   activeVoicePlayer = null;
   if (!current) return;
@@ -168,6 +220,69 @@ export async function playBittyVoice(
     const player = backend.createPlayer(assetSource);
     player.volume = volume;
     activeVoicePlayer = player;
+    setBittySpeaking(true);
+
+    let sawPlaying = false;
+    const finishIfCurrent = () => {
+      if (seq !== playbackSeq) return;
+      if (activeFinishTimer !== null) {
+        clearTimeout(activeFinishTimer);
+        activeFinishTimer = null;
+      }
+      if (activeStatusSub) {
+        try {
+          activeStatusSub.remove?.();
+        } catch {
+          // Ignore
+        }
+        activeStatusSub = null;
+      }
+      setBittySpeaking(false);
+    };
+
+    if (typeof player.addListener === 'function') {
+      try {
+        const sub = player.addListener('playbackStatusUpdate', (status) => {
+          if (seq !== playbackSeq) return;
+          if (status?.playing) {
+            sawPlaying = true;
+            if (typeof status.duration === 'number' && status.duration > 0) {
+              const remainingMs = Math.max(
+                180,
+                Math.round((status.duration - (status.currentTime ?? 0)) * 1000) + 220
+              );
+              if (activeFinishTimer !== null) clearTimeout(activeFinishTimer);
+              activeFinishTimer = setTimeout(finishIfCurrent, remainingMs);
+            }
+          }
+          if (status?.didJustFinish) {
+            finishIfCurrent();
+          } else if (
+            sawPlaying &&
+            status?.playing === false &&
+            typeof status.duration === 'number' &&
+            status.duration > 0 &&
+            typeof status.currentTime === 'number' &&
+            status.currentTime >= status.duration - 0.08
+          ) {
+            finishIfCurrent();
+          }
+        });
+        if (sub && typeof sub.remove === 'function') {
+          activeStatusSub = sub;
+        }
+      } catch {
+        // Fallback safety timer handles completion cleanly
+      }
+    }
+
+    // Safety fallback cap so Bitty's talking mouth always settles smoothly even if an OS callback is skipped
+    const initialCapMs =
+      typeof player.duration === 'number' && player.duration > 0
+        ? Math.round(player.duration * 1000) + 280
+        : 6500;
+    activeFinishTimer = setTimeout(finishIfCurrent, initialCapMs);
+
     player.play();
     return true;
   } catch {
@@ -177,10 +292,13 @@ export async function playBittyVoice(
 }
 
 export {
+  ALL_SFX_KINDS,
   playNativeSfx,
+  playNativeSfxAuto,
   preloadNativeSfx,
   releaseNativeSfx,
   resolveNativeSfxAsset,
+  syncGlobalSfxSettings,
 } from './sfxService';
 export type { NativeSfxKind } from './sfxService';
 

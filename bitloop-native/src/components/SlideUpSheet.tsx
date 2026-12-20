@@ -19,6 +19,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OverlayPortal } from '../context/OverlayPortalContext';
 import { useTheme } from '../context/ThemeContext';
+import { playNativeSfxAuto } from '../services/audioService';
 
 interface SlideUpSheetProps {
   visible: boolean;
@@ -107,6 +108,7 @@ export const SlideUpSheet: React.FC<SlideUpSheetProps> = ({
       if (!mountedRef.current) {
         mountedRef.current = true;
         setMounted(true);
+        playNativeSfxAuto('sheetOpen');
       }
       translateY.value = sheetOffscreenY;
       scrimOpacity.value = 0;
@@ -128,6 +130,7 @@ export const SlideUpSheet: React.FC<SlideUpSheetProps> = ({
         }
       });
     } else if (mountedRef.current) {
+      playNativeSfxAuto('sheetClose');
       if (animationsEnabled) {
         scrimOpacity.value = withTiming(0, { duration: 185, easing: Easing.in(Easing.quad) });
         translateY.value = withTiming(

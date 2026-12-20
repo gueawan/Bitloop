@@ -18,6 +18,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OverlayPortal, useOverlayPortal } from '../context/OverlayPortalContext';
 import { useTheme } from '../context/ThemeContext';
+import { playNativeSfxAuto } from '../services/audioService';
 import {
   computeFolderSlotGeometry,
   evaluateFolderFlightFrame,
@@ -185,6 +186,7 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
       cancelAnimation(progress);
 
       if (visible) {
+        playNativeSfxAuto('folderOpen');
         touchdownFiredRef.current = false;
         onFlightRef.current?.(true);
         syncGeometry();
@@ -206,6 +208,7 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
           progress.value = withDelay(stagger, withSpring(1, FOLDER_OPEN_SPRING));
         });
       } else if (mountedRef.current) {
+        playNativeSfxAuto('folderClose');
         syncGeometry();
         isClosingSv.value = true;
 

@@ -283,7 +283,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
   const openCoursesFolder = () => {
     void triggerNativeHaptic('tap', hapticsOn);
-    playNativeSfx('tap', soundOn, sfxVolume);
     void measureRelativeToRoot(coursesIconRef.current).then((rect) => {
       setCoursesOrigin(rect);
       setCoursesOpen(true);
@@ -292,7 +291,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
   const openSyntaxFolder = () => {
     void triggerNativeHaptic('tap', hapticsOn);
-    playNativeSfx('tap', soundOn, sfxVolume);
     onRecordCheatSheetRead?.();
     void measureRelativeToRoot(syntaxIconRef.current).then((rect) => {
       setSyntaxOrigin(rect);
@@ -312,7 +310,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
     if (isRapid) {
       rapidTapRef.current = [];
       void triggerNativeHaptic('levelUp', hapticsOn);
-      playNativeSfx('combo', soundOn, sfxVolume);
+      playNativeSfx('bittyBoop', soundOn, sfxVolume);
       if (voiceSupported && voiceOn) {
         void playBittyVoice('bitty_rapid_tap', {
           locale,
@@ -325,7 +323,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
       setBittyToast(pickNextBittyLine(personality, 'rapidTap', locale, learnerName));
     } else {
       void triggerNativeHaptic('tap', hapticsOn);
-      playNativeSfx('tap', soundOn, sfxVolume);
+      playNativeSfx('bittyBoop', soundOn, sfxVolume);
       if (voiceSupported && voiceOn) {
         void playBittyVoice('bitty_tap', {
           locale,

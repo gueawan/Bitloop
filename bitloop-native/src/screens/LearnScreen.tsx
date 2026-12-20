@@ -21,7 +21,7 @@ import { useTheme } from '../context/ThemeContext';
 import { AppStrings, getStrings } from '../l10n/strings';
 import { AppLocale, BittyPersonality, CheatSheet, Course, CourseMeta, Lesson, Unit, UserProgress } from '../models/types';
 import { getCachedCourseById, loadCourseById } from '../services/courseRepository';
-import { playNativeSfx, triggerNativeHaptic } from '../services/audioService';
+import { playNativeSfx, playNativeSfxAuto, triggerNativeHaptic } from '../services/audioService';
 import { resolveCodeFontNumericSize } from '../theme/fonts';
 import { pickNextBittyLine } from '../utils/bittyDialogue';
 import {
@@ -290,10 +290,12 @@ const UnitBittyFloating: React.FC<{
       if (recent.length >= 3) {
         tapsRef.current = [];
         void triggerNativeHaptic('levelUp', hapticsEnabled);
+        playNativeSfxAuto('bittyBoop');
         setMood('easterEgg');
         setTip(pickNextBittyLine(personality, 'rapidTap', locale, learnerName));
       } else {
         void triggerNativeHaptic('tap', hapticsEnabled);
+        playNativeSfxAuto('bittyBoop');
         setMood('happy');
         setTip(pickNextBittyLine(personality, 'welcomeTip', locale, learnerName));
       }
@@ -1091,7 +1093,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                               disabled={!isReady}
                               onPress={() => {
                                 void triggerNativeHaptic('levelUp', hapticsOn);
-                                playNativeSfx('combo', soundOn, sfxVolume);
+                                playNativeSfx('reward', soundOn, sfxVolume);
                                 onClaimChest(unit.id);
                                 setJustClaimedChestId(unit.id);
                                 setTimeout(() => setJustClaimedChestId(null), 1600);

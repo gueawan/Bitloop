@@ -7,6 +7,7 @@ import Animated, {
   SharedValue,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -50,9 +51,11 @@ import {
 import {
   isBittyVoiceSupportedForLocale,
   playNativeSfx,
+  playNativeSfxAuto,
   preloadNativeSfx,
   releaseNativeSfx,
   stopBittyVoice,
+  syncGlobalSfxSettings,
 } from './src/services/audioService';
 import {
   applyLessonPartCompletion,
@@ -125,34 +128,45 @@ const TAB_INDEX_MAP: Record<MainTabId, number> = {
   profile: 3,
 };
 
+const TAB_SPRING_CONFIG = {
+  damping: 18,
+  stiffness: 210,
+  mass: 0.85,
+} as const;
+
 /**
- * Refined UI-thread directional micro-slide + fade tab pane:
- * - `translateX: ±8 -> 0` based on `nextIndex > prevIndex`, `opacity: 0.72 -> 1`, `170ms`, `Easing.out(Easing.cubic)`.
- * - 100% UI-thread driven from `activeTabIdxSv`, `tabDirSv`, and `tabEnterSv` (ZERO React re-renders of child screens).
+ * Tactile UI-thread directional slide + subtle spring bounce tab pane:
+ * - `translateX: ±22 -> 0` via `withSpring({ damping: 18, stiffness: 210, mass: 0.85 })`
+ * - `opacity: 0.45 -> 1` via `withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) })`
+ * - `scale: 0.985 -> 1` via `withSpring`
+ * - 100% UI-thread driven with all 4 tabs pre-mounted (ZERO React re-renders during slide).
  */
 const AnimatedTabPane: React.FC<{
   tabIndex: number;
   isPointerActive: boolean;
   activeTabIdxSv: SharedValue<number>;
-  tabDirSv: SharedValue<number>;
-  tabEnterSv: SharedValue<number>;
+  tabSlideXSv: SharedValue<number>;
+  tabOpacitySv: SharedValue<number>;
+  tabScaleSv: SharedValue<number>;
   children: React.ReactNode;
 }> = React.memo(
-  ({ tabIndex, isPointerActive, activeTabIdxSv, tabDirSv, tabEnterSv, children }) => {
+  ({ tabIndex, isPointerActive, activeTabIdxSv, tabSlideXSv, tabOpacitySv, tabScaleSv, children }) => {
     const animStyle = useAnimatedStyle(() => {
       const isMe = activeTabIdxSv.value === tabIndex;
       if (!isMe) {
         return {
           opacity: 0,
           zIndex: 0,
-          transform: [{ translateX: 0 }],
+          transform: [{ translateX: 0 }, { scale: 1 }],
         };
       }
-      const p = tabEnterSv.value;
       return {
-        opacity: 0.72 + p * 0.28,
+        opacity: tabOpacitySv.value,
         zIndex: 2,
-        transform: [{ translateX: (1 - p) * 8 * tabDirSv.value }],
+        transform: [
+          { translateX: tabSlideXSv.value },
+          { scale: tabScaleSv.value },
+        ],
       };
     });
 
@@ -216,8 +230,9 @@ const TabNavigatorShell: React.FC<{
     const [activeTab, setActiveTab] = useState<MainTabId>('home');
     const activeTabRef = useRef<MainTabId>('home');
     const activeTabIdxSv = useSharedValue(0);
-    const tabDirSv = useSharedValue(1);
-    const tabEnterSv = useSharedValue(1);
+    const tabSlideXSv = useSharedValue(0);
+    const tabOpacitySv = useSharedValue(1);
+    const tabScaleSv = useSharedValue(1);
     const animOnRef = useRef(animationsEnabled);
     animOnRef.current = animationsEnabled;
     const soundRef = useRef({ soundEnabled, sfxVolume });
@@ -237,33 +252,41 @@ const TabNavigatorShell: React.FC<{
         if (activeTabRef.current === nextTab) return;
         const prevIdx = TAB_INDEX_MAP[activeTabRef.current];
         const nextIdx = TAB_INDEX_MAP[nextTab];
+        const dir = nextIdx > prevIdx ? 1 : -1;
         activeTabRef.current = nextTab;
 
-        playNativeSfx('tap', soundRef.current.soundEnabled, soundRef.current.sfxVolume);
+        playNativeSfx('tab', soundRef.current.soundEnabled, soundRef.current.sfxVolume);
 
-        // Fire UI-thread subtle directional micro-slide + BottomNav pill slide synchronously at T=0ms
-        cancelAnimation(tabEnterSv);
-        tabDirSv.value = nextIdx > prevIdx ? 1 : -1;
+        // Fire UI-thread tactile directional spring slide + fade + scale synchronously at T=0ms
+        cancelAnimation(tabSlideXSv);
+        cancelAnimation(tabOpacitySv);
+        cancelAnimation(tabScaleSv);
         activeTabIdxSv.value = nextIdx;
         if (animOnRef.current) {
-          tabEnterSv.value = 0;
-          tabEnterSv.value = withTiming(1, {
-            duration: 170,
+          tabSlideXSv.value = dir * 22;
+          tabOpacitySv.value = 0.45;
+          tabScaleSv.value = 0.985;
+          tabSlideXSv.value = withSpring(0, TAB_SPRING_CONFIG);
+          tabOpacitySv.value = withTiming(1, {
+            duration: 220,
             easing: Easing.out(Easing.cubic),
           });
+          tabScaleSv.value = withSpring(1, TAB_SPRING_CONFIG);
         } else {
-          tabEnterSv.value = 1;
+          tabSlideXSv.value = 0;
+          tabOpacitySv.value = 1;
+          tabScaleSv.value = 1;
         }
 
         if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
         settleTimerRef.current = setTimeout(() => {
           settleTimerRef.current = null;
           onTabSettledRef.current?.(nextTab);
-        }, 200);
+        }, 230);
 
         setActiveTab(nextTab);
       },
-      [activeTabIdxSv, tabDirSv, tabEnterSv]
+      [activeTabIdxSv, tabSlideXSv, tabOpacitySv, tabScaleSv]
     );
 
     tabControllerRef.current = {
@@ -279,8 +302,9 @@ const TabNavigatorShell: React.FC<{
               tabIndex={0}
               isPointerActive={activeTab === 'home'}
               activeTabIdxSv={activeTabIdxSv}
-              tabDirSv={tabDirSv}
-              tabEnterSv={tabEnterSv}
+              tabSlideXSv={tabSlideXSv}
+              tabOpacitySv={tabOpacitySv}
+              tabScaleSv={tabScaleSv}
             >
               {homeEl}
             </AnimatedTabPane>
@@ -289,8 +313,9 @@ const TabNavigatorShell: React.FC<{
               tabIndex={1}
               isPointerActive={activeTab === 'learn'}
               activeTabIdxSv={activeTabIdxSv}
-              tabDirSv={tabDirSv}
-              tabEnterSv={tabEnterSv}
+              tabSlideXSv={tabSlideXSv}
+              tabOpacitySv={tabOpacitySv}
+              tabScaleSv={tabScaleSv}
             >
               {learnEl}
             </AnimatedTabPane>
@@ -299,8 +324,9 @@ const TabNavigatorShell: React.FC<{
               tabIndex={2}
               isPointerActive={activeTab === 'league'}
               activeTabIdxSv={activeTabIdxSv}
-              tabDirSv={tabDirSv}
-              tabEnterSv={tabEnterSv}
+              tabSlideXSv={tabSlideXSv}
+              tabOpacitySv={tabOpacitySv}
+              tabScaleSv={tabScaleSv}
             >
               {leagueEl}
             </AnimatedTabPane>
@@ -309,8 +335,9 @@ const TabNavigatorShell: React.FC<{
               tabIndex={3}
               isPointerActive={activeTab === 'profile'}
               activeTabIdxSv={activeTabIdxSv}
-              tabDirSv={tabDirSv}
-              tabEnterSv={tabEnterSv}
+              tabSlideXSv={tabSlideXSv}
+              tabOpacitySv={tabOpacitySv}
+              tabScaleSv={tabScaleSv}
             >
               {profileEl}
             </AnimatedTabPane>
@@ -850,6 +877,7 @@ function BitloopRootShell({
       outcome = { ok: false, reason: res.reason };
       return prev;
     });
+    if (outcome.ok) playNativeSfxAuto('reward');
     return outcome;
   }, [onChangeProgress]);
 
@@ -864,11 +892,13 @@ function BitloopRootShell({
       outcome = { ok: false, reason: res.reason };
       return prev;
     });
+    if (outcome.ok) playNativeSfxAuto('reward');
     return outcome;
   }, [onChangeProgress]);
 
   const handleApplyRedeemReward = useCallback(
     (reward: RedeemRewardBundle) => {
+      playNativeSfxAuto('reward');
       onChangeProgress((prev) => applyRedeemBundleToProgress(prev, reward));
     },
     [onChangeProgress]
@@ -881,6 +911,7 @@ function BitloopRootShell({
       gained = res.bonusPointsEarned;
       return res.progress;
     });
+    if (gained > 0) playNativeSfxAuto('reward');
     return gained;
   }, [catalog, onChangeProgress]);
 
@@ -1293,6 +1324,13 @@ export default function App() {
     }, 2200);
     return () => clearTimeout(t);
   }, []);
+
+  useEffect(() => {
+    syncGlobalSfxSettings(
+      progress.settings.soundEnabled,
+      progress.settings.sfxVolume ?? 70
+    );
+  }, [progress.settings.soundEnabled, progress.settings.sfxVolume]);
 
   useEffect(() => {
     if (hydrated) {

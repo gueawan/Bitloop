@@ -951,7 +951,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                             disabled={Boolean(feedback?.open)}
                             onPress={() => {
                               void triggerNativeHaptic('selection', hapticsOn);
-                              playNativeSfx('tap', soundOn, sfxVolume);
+                              playNativeSfx('blockRemove', soundOn, sfxVolume);
                               setPlacedIndices((prev) => prev.filter((i) => i !== blockIdx));
                             }}
                             style={[
@@ -987,7 +987,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                           disabled={used || Boolean(feedback?.open)}
                           onPress={() => {
                             void triggerNativeHaptic('tap', hapticsOn);
-                            playNativeSfx('tap', soundOn, sfxVolume);
+                            playNativeSfx('blockPick', soundOn, sfxVolume);
                             setPlacedIndices((prev) => [...prev, idx]);
                           }}
                           style={[

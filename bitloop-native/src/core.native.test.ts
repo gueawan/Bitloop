@@ -41,7 +41,9 @@ import {
 } from './services/storageService';
 import { createMemoryKeyValueStore } from './services/kvStore';
 import {
+  ALL_SFX_KINDS,
   computeNativeAudioVolume,
+  isBittySpeakingNow,
   isBittyVoiceSupportedForLocale,
   NativeAudioBackend,
   playBittyVoice,
@@ -49,6 +51,7 @@ import {
   preloadNativeSfx,
   releaseNativeSfx,
   resetAudioServiceForTests,
+  subscribeBittySpeaking,
 } from './services/audioService';
 import { parseUpdateOfferFromGitHubRelease } from './services/remoteSyncService';
 import {
@@ -402,22 +405,36 @@ test('native audioService enforces single-channel anti-overlap, Indonesian-only 
   assert.equal(mp3Count, 77);
 });
 
-test('v1.6.0 preloaded Duolingo SFX assets, GitHub Releases update parser & post-boot changelog version tracking work cleanly', async () => {
-  // 1. Verify all 5 bundled WAV SFX files exist
+test('v1.6.0 preloaded Duolingo SFX assets (17 WAVs), Bitty reactive speaking state, GitHub Releases update parser & changelog tracking work cleanly', async () => {
+  // 1. Verify all 17 bundled WAV SFX files exist
   const sfxRoot = path.resolve(process.cwd(), 'assets/audio/sfx');
-  for (const fname of [
+  const expectedWavs = [
     'sfx_tap.wav',
+    'sfx_tab.wav',
+    'sfx_folder_open.wav',
+    'sfx_folder_close.wav',
+    'sfx_sheet_open.wav',
+    'sfx_sheet_close.wav',
+    'sfx_toggle_on.wav',
+    'sfx_toggle_off.wav',
+    'sfx_theme_switch.wav',
+    'sfx_bitty_boop.wav',
+    'sfx_block_pick.wav',
+    'sfx_block_remove.wav',
+    'sfx_reward.wav',
     'sfx_correct.wav',
     'sfx_combo.wav',
     'sfx_wrong.wav',
     'sfx_level_complete.wav',
-  ]) {
+  ];
+  assert.equal(ALL_SFX_KINDS.length, 17);
+  for (const fname of expectedWavs) {
     const full = path.join(sfxRoot, fname);
     assert.equal(fs.existsSync(full), true, `missing ${fname}`);
     assert.ok(fs.statSync(full).size > 1000, `${fname} should be non-empty WAV`);
   }
 
-  // 2. Preload & play SFX with mute/volume enforcement
+  // 2. Preload & play all 17 SFX kinds with mute/volume enforcement
   releaseNativeSfx();
   let created = 0;
   let seeks = 0;
@@ -440,16 +457,50 @@ test('v1.6.0 preloaded Duolingo SFX assets, GitHub Releases update parser & post
     },
   };
   await preloadNativeSfx({ backend: fakeSfxBackend, assetResolver: () => 501 });
-  assert.equal(created, 5, 'all 5 SFX players must preload on startup');
+  assert.equal(created, 17, 'all 17 SFX players must preload on startup');
 
   assert.equal(playNativeSfx('tap', false, 70), false, 'muted SFX must not play');
   assert.equal(playNativeSfx('tap', true, 0), false, '0% volume SFX must not play');
-  assert.equal(playNativeSfx('correct', true, 70), true);
-  assert.equal(seeks, 1);
-  assert.equal(plays, 1);
+  assert.equal(playNativeSfx('bittyBoop', true, 70), true);
+  assert.equal(playNativeSfx('folderOpen', true, 70), true);
+  assert.equal(playNativeSfx('themeSwitch', true, 70), true);
+  assert.equal(seeks, 3);
+  assert.equal(plays, 3);
   lastVol = computeNativeAudioVolume(70);
   assert.ok(lastVol > 0.8);
   releaseNativeSfx();
+
+  // 2b. Verify reactive isBittySpeaking state toggles true on play and false on finish/stop
+  resetAudioServiceForTests();
+  const speakingEvents: boolean[] = [];
+  const unsub = subscribeBittySpeaking((v) => speakingEvents.push(v));
+  const statusHook: { emit?: (s: { didJustFinish?: boolean }) => void } = {};
+  const voiceBackend: NativeAudioBackend = {
+    createPlayer: () => ({
+      volume: 1,
+      play: () => {},
+      pause: () => {},
+      remove: () => {},
+      addListener: (_evt, cb) => {
+        statusHook.emit = cb;
+        return { remove: () => {} };
+      },
+    }),
+  };
+  await playBittyVoice('bitty_tap', {
+    locale: 'id',
+    personality: 'normal',
+    enabled: true,
+    volumePercent: 70,
+    backend: voiceBackend,
+    assetResolver: () => 999,
+  });
+  assert.equal(isBittySpeakingNow(), true);
+  statusHook.emit?.({ didJustFinish: true });
+  assert.equal(isBittySpeakingNow(), false);
+  assert.deepEqual(speakingEvents, [true, false]);
+  unsub();
+  resetAudioServiceForTests();
 
   // 3. GitHub Releases update offer parser
   assert.equal(
