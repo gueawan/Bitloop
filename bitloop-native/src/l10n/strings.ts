@@ -1,8 +1,8 @@
 import { AppLocale, CodeFontSize, LocalizedText } from '../models/types';
 
 export const APP_NAME = 'Bitloop';
-export const APP_VERSION = 'v1.4.0';
-export const APP_SEMVER = '1.4.0';
+export const APP_VERSION = 'v1.5.1';
+export const APP_SEMVER = '1.5.1';
 
 export interface TourStepCopy {
   title: string;

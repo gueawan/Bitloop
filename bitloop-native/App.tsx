@@ -1,98 +1,804 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
-import { AppLocale, BittyPersonality, RealLeaguePlayer } from './src/models/types';
-import { APP_SEMVER, getStrings } from './src/l10n/strings';
+import { OverlayPortalProvider } from './src/context/OverlayPortalContext';
+import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { useBitloopFonts } from './src/theme/typography';
+import { getStrings } from './src/l10n/strings';
 import {
-  ALL_THEME_PRESETS,
-  DEFAULT_THEME_PRESET_ID,
-  getThemePresetById,
-  ThemePreset,
-} from './src/theme/presets';
-import { getCourseCatalog } from './src/services/courseRepository';
+  AppSettings,
+  AvatarConfig,
+  Course,
+  Lesson,
+  Unit,
+  UserProgress,
+} from './src/models/types';
+import { getCourseCatalog, loadCourseById } from './src/services/courseRepository';
 import {
-  fetchRealLeaderboard,
-  getCurrentLeagueWeekId,
-  getOrCreatePlayerId,
+  flushPendingProgressSave,
+  hasCompletedOnboarding,
+  loadUserProgress,
+  markOnboardingCompleted,
+  saveUserProgress,
+  saveUserProgressDebounced,
+  wipeAllAppData,
+} from './src/services/storageService';
+import {
+  flushPendingLeagueSync,
+  syncMyLeagueScore,
 } from './src/services/leagueService';
-import { deriveDeviceCode } from './src/utils/plnToken';
+import { syncAllRemoteContent } from './src/services/remoteSyncService';
 import {
-  BittyVoiceClipId,
   isBittyVoiceSupportedForLocale,
-  playBittyVoice,
   stopBittyVoice,
-  triggerNativeHaptic,
 } from './src/services/audioService';
-import { getTimeGreeting, resolveAppLocale } from './src/utils/timeLocale';
-
-const DEMO_VOICE_QUEUE: Array<{ clipId: BittyVoiceClipId; personality: BittyPersonality; label: string }> = [
-  { clipId: 'onboarding_01_intro', personality: 'normal', label: 'Intro (Normal)' },
-  { clipId: 'bitty_tap', personality: 'sinis', label: 'Bitty Tap (Sinis)' },
-  { clipId: 'lesson_correct', personality: 'menggoda', label: 'Benar (Menggoda)' },
-  { clipId: 'lesson_combo', personality: 'normal', label: 'Kombo (Normal)' },
-  { clipId: 'lesson_level_up', personality: 'sinis', label: 'Level Up (Sinis)' },
-];
-
-const FEATURED_THEME_IDS = [
-  'sakura_latte',
-  'paper_sage',
-  'crisp_mono',
-  'berry_cream',
-  'oat_caramel',
-];
+import {
+  applyLessonPartCompletion,
+  applyRedeemBundleToProgress,
+  claimUnitBonusChest,
+  computeUpdatedStreak,
+  createInitialProgress,
+  exchangePointsForClue,
+  exchangePointsForHeart,
+  getLessonNodeStatus,
+  RedeemRewardBundle,
+} from './src/utils/lessonEngine';
+import {
+  claimNewlyUnlockedAchievementBonuses,
+  generateUsernameFromName,
+} from './src/utils/leagueEngine';
+import { getLocalDateKey, resolveAppLocale } from './src/utils/timeLocale';
+import { AppBackground } from './src/components/AppBackground';
+import { BottomNavTourRects, BottomTabBar, MainTabId } from './src/components/BottomTabBar';
+import {
+  ResourceModalMode,
+  ResourceShopSheet,
+} from './src/components/ResourceShopSheet';
+import {
+  NativeSpotlightStep,
+  NativeTourTargetRect,
+  SpotlightTour,
+} from './src/components/SpotlightTour';
+import {
+  NativeOnboardingResult,
+  OnboardingScreen,
+} from './src/screens/OnboardingScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { LearnScreen } from './src/screens/LearnScreen';
+import {
+  LessonScreen,
+  NativeLessonCompleteResult,
+} from './src/screens/LessonScreen';
+import { LeagueScreen } from './src/screens/LeagueScreen';
+import { ProfileSettingsScreen } from './src/screens/ProfileSettingsScreen';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
-  // Ignore if splash screen auto-hide is already controlled or unavailable
+  // Ignore if splash auto-hide is already handled
 });
 
-function BitloopEmblemMark({ accent, glyph }: { accent: string; glyph: string }) {
+const TOUR_TARGET_IDS = [
+  'tour-welcome-hero',
+  'tour-all-courses',
+  'tour-cheat-sheets',
+  'tour-continue-import',
+  'tour-bottom-nav',
+  'tour-nav-account',
+] as const;
+
+interface ActiveLessonSession {
+  course: Course;
+  unit: Unit;
+  lesson: Lesson;
+  isRefillMode: boolean;
+}
+
+const TAB_INDEX_MAP: Record<MainTabId, number> = {
+  home: 0,
+  learn: 1,
+  league: 2,
+  profile: 3,
+};
+
+/**
+ * Zero-ghosting pre-mounted GPU tab pane:
+ * - Outgoing tab hides INSTANTLY (`opacity = 0`, `zIndex = 0`, `pointerEvents = 'none'`)
+ *   so two ScrollViews NEVER transparently crossfade/ghost on top of each other.
+ * - Incoming tab plays a crisp directional micro-slide (`translateX: +/-14 -> 0` + `opacity: 0 -> 1`,
+ *   165ms, `Easing.out(Easing.cubic)`) with `renderToHardwareTextureAndroid`.
+ */
+const AnimatedTabPane: React.FC<{
+  active: boolean;
+  slideDirection: number; // +1 sliding in from right, -1 sliding in from left
+  animationsEnabled: boolean;
+  children: React.ReactNode;
+}> = React.memo(({ active, slideDirection, animationsEnabled, children }) => {
+  const opacity = useSharedValue(active ? 1 : 0);
+  const translateX = useSharedValue(0);
+  const prevActiveRef = useRef(active);
+
+  useEffect(() => {
+    const wasActive = prevActiveRef.current;
+    prevActiveRef.current = active;
+    if (wasActive === active) return;
+
+    if (!active) {
+      // Instantly hide outgoing tab — ZERO ghost overlap
+      opacity.value = 0;
+      translateX.value = 0;
+      return;
+    }
+
+    if (animationsEnabled) {
+      opacity.value = 0;
+      translateX.value = slideDirection * 14;
+      opacity.value = withTiming(1, { duration: 165, easing: Easing.out(Easing.cubic) });
+      translateX.value = withTiming(0, { duration: 170, easing: Easing.out(Easing.cubic) });
+    } else {
+      opacity.value = 1;
+      translateX.value = 0;
+    }
+  }, [active, slideDirection, animationsEnabled, opacity, translateX]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateX: translateX.value }],
+  }));
+
   return (
-    <Svg width={36} height={36} viewBox="0 0 160 160" fill="none">
-      <Path
-        d="M52 50C41.5 50 41.5 60.5 41.5 71.5C41.5 78 34 80 34 80C34 80 41.5 82 41.5 88.5C41.5 99.5 41.5 110 52 110"
-        stroke={accent}
-        strokeWidth={12}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M108 50C118.5 50 118.5 60.5 118.5 71.5C118.5 78 126 80 126 80C126 80 118.5 82 118.5 88.5C118.5 99.5 118.5 110 108 110"
-        stroke={accent}
-        strokeWidth={12}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M60.5 67L74.5 80L60.5 93"
-        stroke={glyph}
-        strokeWidth={12}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path d="M81 93H98.5" stroke={accent} strokeWidth={12} strokeLinecap="round" />
-    </Svg>
+    <Animated.View
+      pointerEvents={active ? 'auto' : 'none'}
+      renderToHardwareTextureAndroid
+      collapsable={false}
+      style={[
+        styles.tabPaneAbsolute,
+        { zIndex: active ? 2 : 0 },
+        animStyle,
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+});
+
+function BitloopRootShell({
+  progress,
+  onChangeProgress,
+  showOnboarding,
+  onFinishOnboarding,
+  onResetProgress,
+  onWipeData,
+  onReadyLayout,
+}: {
+  progress: UserProgress;
+  onChangeProgress: (updater: (prev: UserProgress) => UserProgress) => void;
+  showOnboarding: boolean;
+  onFinishOnboarding: (res: NativeOnboardingResult) => void;
+  onResetProgress: () => void;
+  onWipeData: () => Promise<void>;
+  onReadyLayout: () => void;
+}) {
+  const { theme } = useTheme();
+  const catalog = useMemo(() => getCourseCatalog(), []);
+  const [activeTab, setActiveTab] = useState<MainTabId>('home');
+  const [tabSlideDir, setTabSlideDir] = useState<number>(1);
+  const handleSelectTab = useCallback((nextTab: MainTabId) => {
+    setActiveTab((prevTab) => {
+      if (prevTab !== nextTab) {
+        setTabSlideDir(TAB_INDEX_MAP[nextTab] >= TAB_INDEX_MAP[prevTab] ? 1 : -1);
+      }
+      return nextTab;
+    });
+  }, []);
+  const [profileInitialModal, setProfileInitialModal] = useState<'import' | null>(null);
+  const [lessonSession, setLessonSession] = useState<ActiveLessonSession | null>(null);
+  const [shopState, setShopState] = useState<{ open: boolean; mode: ResourceModalMode }>({
+    open: false,
+    mode: 'shop',
+  });
+  const [tourOpen, setTourOpen] = useState(false);
+
+  const rootContainerRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  const tourTargetsRef = useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
+  const navRectsRef = useRef<BottomNavTourRects>({ navPill: null, accountTab: null });
+
+  const locale = progress.settings.locale;
+  const animOn = progress.settings.animationsEnabled;
+  const strings = useMemo(() => getStrings(locale), [locale]);
+
+  const registerTourTarget = useCallback(
+    (targetId: string, node: React.ComponentRef<typeof View> | null) => {
+      tourTargetsRef.current[targetId] = node;
+    },
+    []
+  );
+
+  const handleMeasureNavRects = useCallback((rects: BottomNavTourRects) => {
+    navRectsRef.current = rects;
+  }, []);
+
+  // Measures ALL 6 tour targets using the exact same root-relative `measureInWindow` frame
+  // (`targetInWindow - rootInWindow`) that makes steps 1/6-4/6 pixel-perfect on Android,
+  // with direct `onLayout` rects (`navRectsRef`) as guaranteed fallback for BottomTabBar.
+  const measureTourTarget = useCallback(
+    (targetId: string): Promise<NativeTourTargetRect | null> =>
+      new Promise((resolve) => {
+        const isPill = targetId === 'tour-bottom-nav' || targetId === 'tour-nav-account';
+        const layoutFallback =
+          targetId === 'tour-bottom-nav'
+            ? navRectsRef.current.navPill
+            : targetId === 'tour-nav-account'
+              ? navRectsRef.current.accountTab
+              : null;
+
+        const targetNode = tourTargetsRef.current[targetId] as unknown as {
+          measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+        } | null;
+        const rootNode = rootContainerRef.current as unknown as {
+          measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+        } | null;
+
+        if (!targetNode || typeof targetNode.measureInWindow !== 'function') {
+          resolve(layoutFallback ? { ...layoutFallback, isPill } : null);
+          return;
+        }
+
+        let settled = false;
+        const finish = (rect: NativeTourTargetRect | null) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(rect ?? (layoutFallback ? { ...layoutFallback, isPill } : null));
+        };
+        const timer = setTimeout(() => finish(null), 120);
+
+        const doTarget = (rx: number, ry: number) => {
+          try {
+            targetNode.measureInWindow?.((tx, ty, width, height) => {
+              if (width > 0 && height > 0) {
+                finish({ left: tx - rx, top: ty - ry, width, height, isPill });
+              } else {
+                finish(null);
+              }
+            });
+          } catch {
+            finish(null);
+          }
+        };
+
+        if (rootNode && typeof rootNode.measureInWindow === 'function') {
+          try {
+            rootNode.measureInWindow((rx, ry) => doTarget(rx, ry));
+          } catch {
+            doTarget(0, 0);
+          }
+        } else {
+          doTarget(0, 0);
+        }
+      }),
+    []
+  );
+
+  const tourSteps = useMemo<NativeSpotlightStep[]>(
+    () =>
+      TOUR_TARGET_IDS.map((targetId, idx) => ({
+        targetId,
+        title: strings.tourSteps[idx]?.title ?? '',
+        description: strings.tourSteps[idx]?.description ?? '',
+      })),
+    [strings.tourSteps]
+  );
+
+  useEffect(() => {
+    if (!isBittyVoiceSupportedForLocale(locale)) {
+      stopBittyVoice();
+    }
+  }, [locale]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (tourOpen) {
+        setTourOpen(false);
+        return true;
+      }
+      if (shopState.open) {
+        setShopState((prev) => ({ ...prev, open: false }));
+        return true;
+      }
+      if (lessonSession) {
+        stopBittyVoice();
+        setLessonSession(null);
+        return true;
+      }
+      if (!showOnboarding && activeTab !== 'home') {
+        handleSelectTab('home');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [tourOpen, shopState.open, lessonSession, showOnboarding, activeTab, handleSelectTab]);
+
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      onChangeProgress((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, ...patch },
+      }));
+    },
+    [onChangeProgress]
+  );
+
+  const handleToggleBittyVoice = useCallback(() => {
+    onChangeProgress((prev) => {
+      const next = !(prev.settings.bittyVoiceEnabled ?? true);
+      if (!next) stopBittyVoice();
+      return {
+        ...prev,
+        settings: { ...prev.settings, bittyVoiceEnabled: next },
+      };
+    });
+  }, [onChangeProgress]);
+
+  const handleOpenResourceShop = useCallback((mode: ResourceModalMode = 'shop') => {
+    setShopState({ open: true, mode });
+  }, []);
+
+  const handleStartRefillFromShop = useCallback(async () => {
+    setShopState((prev) => ({ ...prev, open: false }));
+    const course = await loadCourseById(progress.activeCourseId);
+    if (!course) return;
+    const firstUnit = course.units[0];
+    const firstLesson = firstUnit?.lessons[0];
+    if (firstUnit && firstLesson) {
+      setLessonSession({ course, unit: firstUnit, lesson: firstLesson, isRefillMode: true });
+    }
+  }, [progress.activeCourseId]);
+
+  const handleContinueCourse = useCallback(async () => {
+    const course = await loadCourseById(progress.activeCourseId);
+    if (!course) {
+      setActiveTab('learn');
+      return;
+    }
+
+    if (progress.hearts <= 0) {
+      setShopState({ open: true, mode: 'hearts_depleted' });
+      return;
+    }
+
+    for (let uIdx = 0; uIdx < course.units.length; uIdx += 1) {
+      const unit = course.units[uIdx];
+      for (let lIdx = 0; lIdx < unit.lessons.length; lIdx += 1) {
+        const candidateLesson = unit.lessons[lIdx];
+        const status = getLessonNodeStatus(course, candidateLesson.id, progress.completedLessonIds);
+        if (status === 'active') {
+          setLessonSession({
+            course,
+            unit,
+            lesson: candidateLesson,
+            isRefillMode: false,
+          });
+          return;
+        }
+      }
+    }
+    setActiveTab('learn');
+  }, [progress.activeCourseId, progress.completedLessonIds, progress.hearts]);
+
+  const handleSelectCourseAndLearn = useCallback(
+    (courseId: string) => {
+      void loadCourseById(courseId);
+      onChangeProgress((prev) => ({ ...prev, activeCourseId: courseId }));
+      handleSelectTab('learn');
+    },
+    [onChangeProgress, handleSelectTab]
+  );
+
+  const handleCompleteLesson = useCallback(
+    (result: NativeLessonCompleteResult) => {
+      let nextSnapshot: UserProgress | null = null;
+      const activeLessonObj = lessonSession?.lesson;
+
+      onChangeProgress((prev) => {
+        const todayKey = getLocalDateKey();
+        const streakRes = computeUpdatedStreak(prev.streak, prev.lastStudyDate, todayKey);
+        const prevStats = prev.missionStats ?? {
+          perfectLessons: 0,
+          noClueLessons: 0,
+          cheatSheetsRead: 0,
+          sandboxRuns: 0,
+          dailyGoalStreak: 0,
+          lastDailyGoalDate: null,
+          todayLessonsCount: 0,
+          todayDateKey: null,
+        };
+        const isSameDay = prevStats.todayDateKey === todayKey;
+
+        let updated: UserProgress = {
+          ...prev,
+          xp: prev.xp + result.xpEarned,
+          points: prev.points + result.pointsEarned,
+          gems: prev.points + result.pointsEarned,
+          streak: streakRes.streak,
+          lastStudyDate: streakRes.lastStudyDate,
+          bestCombo: Math.max(prev.bestCombo ?? 0, result.bestCombo),
+          hearts: result.isRefillMode
+            ? Math.min(prev.maxHearts, prev.hearts + 1)
+            : prev.hearts,
+          league: {
+            ...prev.league,
+            // Preserve `joined` so first-time Liga visitors still see the "Ikuti Kompetisi Liga Perunggu" intro card
+            joined: prev.league.joined,
+            weeklyXp: prev.league.weeklyXp + result.xpEarned,
+          },
+          missionStats: {
+            ...prevStats,
+            perfectLessons:
+              prevStats.perfectLessons + (result.accuracyPercent === 100 ? 1 : 0),
+            noClueLessons: prevStats.noClueLessons + (!result.usedAnyClue ? 1 : 0),
+            todayLessonsCount: (isSameDay ? prevStats.todayLessonsCount : 0) + 1,
+            todayDateKey: todayKey,
+          },
+        };
+
+        if (!result.isRefillMode && activeLessonObj) {
+          const applied = applyLessonPartCompletion(
+            updated,
+            activeLessonObj,
+            result.partNumber,
+            result.starsEarned,
+            false
+          );
+          updated = {
+            ...updated,
+            completedLessonIds: applied.nextCompletedLessonIds,
+            lessonPartsCompleted: applied.nextLessonPartsCompleted,
+            lessonStars: applied.nextLessonStars,
+          };
+        }
+
+        nextSnapshot = updated;
+        return updated;
+      });
+
+      if (nextSnapshot) {
+        const snap = nextSnapshot as UserProgress;
+        if (snap.league.joined && snap.league.weeklyXp > 0) {
+          void syncMyLeagueScore({
+            tierId: snap.league.tier,
+            profile: snap.profile,
+            xp: snap.league.weeklyXp,
+            streak: snap.streak,
+          });
+        }
+      }
+    },
+    [lessonSession?.lesson, onChangeProgress]
+  );
+
+  const handleUpdateProfile = useCallback(
+    (patch: { displayName: string; username: string; avatar: AvatarConfig }) => {
+      let updatedSnap: UserProgress | null = null;
+      onChangeProgress((prev) => {
+        const next: UserProgress = {
+          ...prev,
+          profile: {
+            ...prev.profile,
+            displayName: patch.displayName,
+            username: patch.username || generateUsernameFromName(patch.displayName),
+            avatar: patch.avatar,
+          },
+        };
+        updatedSnap = next;
+        return next;
+      });
+      if (updatedSnap && (updatedSnap as UserProgress).league.weeklyXp > 0) {
+        const s = updatedSnap as UserProgress;
+        void syncMyLeagueScore({
+          tierId: s.league.tier,
+          profile: s.profile,
+          xp: s.league.weeklyXp,
+          streak: s.streak,
+        });
+      }
+    },
+    [onChangeProgress]
+  );
+
+  const handleJoinLeague = useCallback(() => {
+    let snap: UserProgress | null = null;
+    onChangeProgress((prev) => {
+      const next = {
+        ...prev,
+        league: { ...prev.league, joined: true },
+      };
+      snap = next;
+      return next;
+    });
+    if (snap && (snap as UserProgress).league.weeklyXp > 0) {
+      const s = snap as UserProgress;
+      void syncMyLeagueScore({
+        tierId: s.league.tier,
+        profile: s.profile,
+        xp: s.league.weeklyXp,
+        streak: s.streak,
+      });
+    }
+  }, [onChangeProgress]);
+
+  const handleExchangeHeart = useCallback(() => {
+    let outcome: { ok: boolean; reason?: string } = { ok: false };
+    onChangeProgress((prev) => {
+      const res = exchangePointsForHeart(prev);
+      if (res.ok) {
+        outcome = { ok: true };
+        return res.nextProgress;
+      }
+      outcome = { ok: false, reason: res.reason };
+      return prev;
+    });
+    return outcome;
+  }, [onChangeProgress]);
+
+  const handleExchangeClue = useCallback(() => {
+    let outcome: { ok: boolean; reason?: string } = { ok: false };
+    onChangeProgress((prev) => {
+      const res = exchangePointsForClue(prev);
+      if (res.ok) {
+        outcome = { ok: true };
+        return res.nextProgress;
+      }
+      outcome = { ok: false, reason: res.reason };
+      return prev;
+    });
+    return outcome;
+  }, [onChangeProgress]);
+
+  const handleApplyRedeemReward = useCallback(
+    (reward: RedeemRewardBundle) => {
+      onChangeProgress((prev) => applyRedeemBundleToProgress(prev, reward));
+    },
+    [onChangeProgress]
+  );
+
+  const handleClaimAchievementBonus = useCallback(() => {
+    let gained = 0;
+    onChangeProgress((prev) => {
+      const res = claimNewlyUnlockedAchievementBonuses(prev, catalog);
+      gained = res.bonusPointsEarned;
+      return res.progress;
+    });
+    return gained;
+  }, [catalog, onChangeProgress]);
+
+  const handleRefreshSync = useCallback(async () => {
+    await flushPendingLeagueSync();
+    await syncAllRemoteContent({ locale, bustCache: true });
+  }, [locale]);
+
+  const handleOpenImportProgress = useCallback(() => {
+    setProfileInitialModal('import');
+    handleSelectTab('profile');
+  }, [handleSelectTab]);
+
+  const handleStartTour = useCallback(() => {
+    handleSelectTab('home');
+    setTimeout(() => setTourOpen(true), 80);
+  }, [handleSelectTab]);
+
+  const handleBackToHome = useCallback(() => {
+    handleSelectTab('home');
+  }, [handleSelectTab]);
+
+  const handleStartLesson = useCallback(
+    (course: Course, unit: Unit, lesson: Lesson, isRefillMode: boolean) => {
+      setLessonSession({ course, unit, lesson, isRefillMode });
+    },
+    []
+  );
+
+  const handleClaimChest = useCallback(
+    (unitId: string) => {
+      onChangeProgress((prev) => claimUnitBonusChest(prev, unitId).nextProgress);
+    },
+    [onChangeProgress]
+  );
+
+  // 1. Onboarding Flow (over fixed AppBackground + OverlayPortal)
+  if (showOnboarding) {
+    return (
+      <View
+        ref={rootContainerRef}
+        collapsable={false}
+        style={[styles.flexOne, { backgroundColor: theme.bg }]}
+        onLayout={onReadyLayout}
+      >
+        <OverlayPortalProvider rootRef={rootContainerRef}>
+          <AppBackground />
+          <StatusBar style={theme.brightness === 'dark' ? 'light' : 'dark'} />
+          <OnboardingScreen
+            catalog={catalog}
+            locale={locale}
+            bittyVoiceEnabled={progress.settings.bittyVoiceEnabled ?? true}
+            sfxVolume={progress.settings.sfxVolume ?? 70}
+            hapticsEnabled={progress.settings.hapticsEnabled}
+            animationsEnabled={progress.settings.animationsEnabled}
+            onToggleBittyVoice={handleToggleBittyVoice}
+            onComplete={onFinishOnboarding}
+          />
+        </OverlayPortalProvider>
+      </View>
+    );
+  }
+
+  // 2. Full-Screen Interactive Lesson Overlay (with OverlayPortal so CheatSheetModal works smoothly)
+  if (lessonSession) {
+    return (
+      <View
+        ref={rootContainerRef}
+        collapsable={false}
+        style={[styles.flexOne, { backgroundColor: theme.bg }]}
+        onLayout={onReadyLayout}
+      >
+        <OverlayPortalProvider rootRef={rootContainerRef}>
+          <StatusBar style={theme.brightness === 'dark' ? 'light' : 'dark'} />
+          <LessonScreen
+            course={lessonSession.course}
+            unit={lessonSession.unit}
+            lesson={lessonSession.lesson}
+            progress={progress}
+            isRefillMode={lessonSession.isRefillMode}
+            onUpdateHearts={(nextHearts) =>
+              onChangeProgress((prev) => ({
+                ...prev,
+                hearts: nextHearts,
+                lastHeartRegenAt:
+                  nextHearts < prev.maxHearts
+                    ? prev.lastHeartRegenAt ?? Date.now()
+                    : null,
+              }))
+            }
+            onConsumeClue={() =>
+              onChangeProgress((prev) => ({
+                ...prev,
+                clues: Math.max(0, prev.clues - 1),
+              }))
+            }
+            onCompleteLesson={handleCompleteLesson}
+            onExit={() => setLessonSession(null)}
+          />
+        </OverlayPortalProvider>
+      </View>
+    );
+  }
+
+  // 3. Main 4-Tab Native App: Single fixed root AppBackground + Root OverlayPortal + Zero-Ghosting Tabs
+  return (
+    <View
+      ref={rootContainerRef}
+      collapsable={false}
+      style={[styles.flexOne, { backgroundColor: theme.bg }]}
+      onLayout={onReadyLayout}
+    >
+      <OverlayPortalProvider rootRef={rootContainerRef}>
+        <AppBackground />
+        <StatusBar style={theme.brightness === 'dark' ? 'light' : 'dark'} />
+
+        <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeRoot}>
+          <View style={styles.tabsHost}>
+            <AnimatedTabPane active={activeTab === 'home'} slideDirection={tabSlideDir} animationsEnabled={animOn}>
+              <HomeScreen
+                progress={progress}
+                catalog={catalog}
+                onContinueCourse={() => void handleContinueCourse()}
+                onSelectCourse={handleSelectCourseAndLearn}
+                onOpenImportProgress={handleOpenImportProgress}
+                onOpenResourceShop={() => handleOpenResourceShop('shop')}
+                onStartTour={handleStartTour}
+                onRegisterTourTarget={registerTourTarget}
+                onToggleBittyVoice={handleToggleBittyVoice}
+                onRefreshSync={handleRefreshSync}
+              />
+            </AnimatedTabPane>
+
+            <AnimatedTabPane active={activeTab === 'learn'} slideDirection={tabSlideDir} animationsEnabled={animOn}>
+              <LearnScreen
+                progress={progress}
+                catalog={catalog}
+                onBack={handleBackToHome}
+                onOpenResourceShop={handleOpenResourceShop}
+                onStartLesson={handleStartLesson}
+                onClaimChest={handleClaimChest}
+              />
+            </AnimatedTabPane>
+
+            <AnimatedTabPane active={activeTab === 'league'} slideDirection={tabSlideDir} animationsEnabled={animOn}>
+              <LeagueScreen progress={progress} onJoinLeague={handleJoinLeague} />
+            </AnimatedTabPane>
+
+            <AnimatedTabPane active={activeTab === 'profile'} slideDirection={tabSlideDir} animationsEnabled={animOn}>
+              <ProfileSettingsScreen
+                progress={progress}
+                catalog={catalog}
+                initialModal={profileInitialModal}
+                onClearInitialModal={() => setProfileInitialModal(null)}
+                onSelectCourse={handleSelectCourseAndLearn}
+                onUpdateSettings={handleUpdateSettings}
+                onUpdateProfile={handleUpdateProfile}
+                onClaimAchievementBonus={handleClaimAchievementBonus}
+                onRestoredProgress={(restored) => onChangeProgress(() => restored)}
+                onResetProgress={onResetProgress}
+                onWipeData={onWipeData}
+              />
+            </AnimatedTabPane>
+          </View>
+        </SafeAreaView>
+
+        {/* Centered Floating Pill Bottom Nav — direct child of rootContainerRef for 0px tour drift */}
+        <BottomTabBar
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          avatar={progress.profile.avatar}
+          hasUnjoinedLeague={!progress.league.joined}
+          hapticsEnabled={progress.settings.hapticsEnabled}
+          animationsEnabled={progress.settings.animationsEnabled}
+          onMeasureNavRects={handleMeasureNavRects}
+          onRegisterTourTarget={registerTourTarget}
+          labels={{
+            home: strings.navHome,
+            learn: strings.navLearn,
+            league: strings.navCompetition,
+            profile: strings.navAccount,
+          }}
+        />
+
+        {/* Shared Slide-Up Resource Shop & PLN Redeem Token Sheet */}
+        <ResourceShopSheet
+          visible={shopState.open}
+          mode={shopState.mode}
+          progress={progress}
+          strings={strings}
+          onExchangeHeart={handleExchangeHeart}
+          onExchangeClue={handleExchangeClue}
+          onApplyRedeemReward={handleApplyRedeemReward}
+          onStartRefillPractice={() => void handleStartRefillFromShop()}
+          onClose={() => setShopState((prev) => ({ ...prev, open: false }))}
+        />
+
+        {/* Exact 6-Step Root-Relative Spotlight Guided Tour (`1/6` to `6/6`) */}
+        <SpotlightTour
+          visible={tourOpen}
+          steps={tourSteps}
+          measureTarget={measureTourTarget}
+          strings={strings}
+          hapticsEnabled={progress.settings.hapticsEnabled}
+          animationsEnabled={progress.settings.animationsEnabled}
+          onComplete={() => setTourOpen(false)}
+          onSkip={() => setTourOpen(false)}
+        />
+      </OverlayPortalProvider>
+    </View>
   );
 }
 
-function BitloopNativeShell() {
-  const [themeIndex, setThemeIndex] = useState(0);
-  const [locale, setLocale] = useState<AppLocale>(() => resolveAppLocale('auto'));
-  const [deviceCode, setDeviceCode] = useState<string>('------');
-  const [statusLog, setStatusLog] = useState<string>('Native engine ready.');
-  const [leagueLoading, setLeagueLoading] = useState(false);
-  const [leaguePlayers, setLeaguePlayers] = useState<RealLeaguePlayer[] | null>(null);
-  const [leagueError, setLeagueError] = useState<string | null>(null);
-  const voiceCursorRef = useRef(0);
+export default function App() {
+  const { fontsLoaded, fontError } = useBitloopFonts();
+  const [progress, setProgress] = useState<UserProgress>(() => createInitialProgress());
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [fontWaitTimedOut, setFontWaitTimedOut] = useState(false);
   const splashHiddenRef = useRef(false);
+
+  const appReady = hydrated && (fontsLoaded || Boolean(fontError) || fontWaitTimedOut);
 
   const hideSplashSafely = useCallback(async () => {
     if (splashHiddenRef.current) return;
@@ -100,516 +806,179 @@ function BitloopNativeShell() {
     try {
       await SplashScreen.hideAsync();
     } catch {
-      // Ignore if splash screen was already hidden
+      // Ignore if already hidden
     }
   }, []);
 
-  const theme: ThemePreset = useMemo(() => {
-    const id = FEATURED_THEME_IDS[themeIndex % FEATURED_THEME_IDS.length] ?? DEFAULT_THEME_PRESET_ID;
-    return getThemePresetById(id);
-  }, [themeIndex]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setFontWaitTimedOut(true);
+    }, 2200);
+    return () => clearTimeout(t);
+  }, []);
 
-  const catalog = useMemo(() => getCourseCatalog(), []);
-  const totalUnits = useMemo(() => catalog.reduce((sum, c) => sum + c.unitCount, 0), [catalog]);
-  const totalLessons = useMemo(() => catalog.reduce((sum, c) => sum + c.lessonCount, 0), [catalog]);
-  const weekId = useMemo(() => getCurrentLeagueWeekId(), []);
-  const strings = useMemo(() => getStrings(locale), [locale]);
-  const voiceSupported = isBittyVoiceSupportedForLocale(locale);
-  const greeting = useMemo(() => getTimeGreeting(locale), [locale]);
+  useEffect(() => {
+    if (appReady) {
+      void hideSplashSafely();
+    }
+  }, [appReady, hideSplashSafely]);
 
   useEffect(() => {
     let mounted = true;
-    const fallbackTimer = setTimeout(() => {
-      void hideSplashSafely();
-    }, 350);
 
     void (async () => {
-      try {
-        const playerId = await getOrCreatePlayerId();
-        if (mounted) {
-          setDeviceCode(deriveDeviceCode(playerId));
-        }
-      } finally {
-        void hideSplashSafely();
+      const [loaded, onboarded] = await Promise.all([
+        loadUserProgress(),
+        hasCompletedOnboarding(),
+      ]);
+      await loadCourseById(loaded.activeCourseId);
+
+      const resolvedLocale = resolveAppLocale(loaded.settings.languagePreference);
+      const synced: UserProgress = {
+        ...loaded,
+        settings: {
+          ...loaded.settings,
+          locale: resolvedLocale,
+        },
+      };
+      if (mounted) {
+        setProgress(synced);
+        setShowOnboarding(!onboarded);
+        setHydrated(true);
       }
+      void flushPendingLeagueSync();
+      void syncAllRemoteContent({ locale: resolvedLocale });
     })();
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        void flushPendingProgressSave();
+        stopBittyVoice();
+      }
+    });
 
     return () => {
       mounted = false;
-      clearTimeout(fallbackTimer);
+      appStateSub.remove();
+      void flushPendingProgressSave();
       stopBittyVoice();
     };
-  }, [hideSplashSafely]);
-
-  useEffect(() => {
-    if (!voiceSupported) {
-      stopBittyVoice();
-    }
-  }, [voiceSupported]);
-
-  const handleTestBittyMp3 = useCallback(async () => {
-    void triggerNativeHaptic('tap', true);
-    if (!voiceSupported) {
-      setStatusLog(strings.bittyVoiceIndonesianOnlyNotice);
-      return;
-    }
-    const item = DEMO_VOICE_QUEUE[voiceCursorRef.current % DEMO_VOICE_QUEUE.length];
-    voiceCursorRef.current += 1;
-    const started = await playBittyVoice(item.clipId, {
-      locale,
-      personality: item.personality,
-      enabled: true,
-      volumePercent: 70,
-    });
-    setStatusLog(
-      started
-        ? `Playing static MP3: ${item.label} (single-channel anti-overlap)`
-        : `Voice suppressed or unavailable for ${item.clipId}`
-    );
-  }, [locale, strings.bittyVoiceIndonesianOnlyNotice, voiceSupported]);
-
-  const handleTestHaptics = useCallback(async () => {
-    await triggerNativeHaptic('levelUp', true);
-    setStatusLog('Native expo-haptics pulse triggered (Heavy + Success).');
   }, []);
 
-  const handleTestFirebaseLeague = useCallback(async () => {
-    void triggerNativeHaptic('selection', true);
-    setLeagueLoading(true);
-    setLeagueError(null);
-    const result = await fetchRealLeaderboard({
-      tierId: 'bronze',
-      weekId,
-      force: true,
-    });
-    setLeagueLoading(false);
-    setLeaguePlayers(result.players);
-    if (result.error) {
-      setLeagueError(result.error);
-      setStatusLog(`Firebase League offline/error: ${result.error} (cached: ${result.players.length})`);
-    } else {
-      setStatusLog(
-        `Firebase League (${weekId} / Bronze): ${result.players.length} real player(s) fetched.`
-      );
-    }
-  }, [weekId]);
-
-  const handleToggleTheme = useCallback(() => {
-    void triggerNativeHaptic('selection', true);
-    setThemeIndex((prev) => {
-      const next = (prev + 1) % FEATURED_THEME_IDS.length;
-      const preset = getThemePresetById(FEATURED_THEME_IDS[next]);
-      setStatusLog(`Theme switched to ${preset.name} (${preset.brightness}).`);
-      return next;
-    });
-  }, []);
-
-  const handleToggleLocale = useCallback(() => {
-    void triggerNativeHaptic('selection', true);
-    setLocale((prev) => {
-      const next: AppLocale = prev === 'id' ? 'en' : 'id';
-      if (next !== 'id') {
-        stopBittyVoice();
-      }
-      setStatusLog(
-        next === 'id'
-          ? 'Bahasa aktif: Indonesia (Suara Bitty aktif).'
-          : 'Active language: English (Bitty voice suppressed).'
-      );
-      return next;
-    });
-  }, []);
-
-  return (
-    <SafeAreaView
-      edges={['top', 'bottom', 'left', 'right']}
-      onLayout={() => {
-        void hideSplashSafely();
-      }}
-      style={[styles.safeRoot, { backgroundColor: theme.bg }]}
-    >
-      <StatusBar style={theme.brightness === 'dark' ? 'light' : 'dark'} />
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header */}
-        <View style={styles.headerRow}>
-          <View style={styles.brandRow}>
-            <View
-              style={[
-                styles.emblemTile,
-                { backgroundColor: theme.surface, borderColor: theme.border },
-              ]}
-            >
-              <BitloopEmblemMark accent={theme.accent} glyph={theme.text} />
-            </View>
-            <View>
-              <Text style={[styles.brandTitle, { color: theme.text }]}>Bitloop</Text>
-              <Text style={[styles.brandSub, { color: theme.textMuted }]}>
-                {greeting} · Native Android v{APP_SEMVER}
-              </Text>
-            </View>
-          </View>
-
-          <View
-            style={[
-              styles.pillBadge,
-              { backgroundColor: theme.accentSoft, borderColor: theme.accent },
-            ]}
-          >
-            <Text style={[styles.pillText, { color: theme.accent }]}>{theme.name}</Text>
-          </View>
-        </View>
-
-        {/* Core Engine Verification Card */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        >
-          <Text style={[styles.cardEyebrow, { color: theme.accent }]}>
-            PHASE 1 NATIVE FOUNDATION
-          </Text>
-          <View style={styles.metricsGrid}>
-            <View style={[styles.metricBox, { backgroundColor: theme.surfaceElevated }]}>
-              <Text style={[styles.metricValue, { color: theme.text }]}>
-                {catalog.length} Bahasa
-              </Text>
-              <Text style={[styles.metricLabel, { color: theme.textMuted }]}>
-                {totalUnits} unit · {totalLessons} level
-              </Text>
-            </View>
-            <View style={[styles.metricBox, { backgroundColor: theme.surfaceElevated }]}>
-              <Text style={[styles.metricValue, { color: theme.text }]}>{deviceCode}</Text>
-              <Text style={[styles.metricLabel, { color: theme.textMuted }]}>
-                Device ID · {weekId}
-              </Text>
-            </View>
-          </View>
-          <Text style={[styles.helperLine, { color: theme.textMuted }]}>
-            {ALL_THEME_PRESETS.length} Material 3 presets · 77 bundled Bitty MP3 clips · Zero WebView
-          </Text>
-        </View>
-
-        {/* Indonesian-Only Voice Notice when non-ID */}
-        {!voiceSupported && (
-          <View
-            style={[
-              styles.noticeBanner,
-              { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
-            ]}
-          >
-            <Text style={[styles.noticeText, { color: theme.textMuted }]}>
-              {strings.bittyVoiceIndonesianOnlyNotice}
-            </Text>
-          </View>
-        )}
-
-        {/* Interactive Native Test Controls */}
-        <View style={styles.controlsStack}>
-          {voiceSupported && (
-            <Pressable
-              onPress={() => void handleTestBittyMp3()}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                {
-                  backgroundColor: theme.accent,
-                  opacity: pressed ? 0.86 : 1,
-                },
-              ]}
-            >
-              <Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>
-                Test Bitty MP3 (Anti-Overlap)
-              </Text>
-            </Pressable>
-          )}
-
-          <Pressable
-            onPress={() => void handleTestHaptics()}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                opacity: pressed ? 0.8 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
-              Test Haptics (expo-haptics)
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => void handleTestFirebaseLeague()}
-            disabled={leagueLoading}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                opacity: pressed || leagueLoading ? 0.72 : 1,
-              },
-            ]}
-          >
-            {leagueLoading ? (
-              <ActivityIndicator size="small" color={theme.accent} />
-            ) : (
-              <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
-                Test Firebase League Fetch (Top 15)
-              </Text>
-            )}
-          </Pressable>
-
-          <View style={styles.splitRow}>
-            <Pressable
-              onPress={handleToggleTheme}
-              style={({ pressed }) => [
-                styles.secondaryButton,
-                styles.halfButton,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
-                Toggle Theme
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={handleToggleLocale}
-              style={({ pressed }) => [
-                styles.secondaryButton,
-                styles.halfButton,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
-                Lang: {locale.toUpperCase()}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Live Verification Output */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: theme.codeBg, borderColor: theme.border },
-          ]}
-        >
-          <Text style={[styles.logLabel, { color: theme.accent }]}>LIVE STATUS</Text>
-          <Text style={[styles.logText, { color: theme.text }]}>{statusLog}</Text>
-
-          {leaguePlayers !== null && (
-            <View style={[styles.leagueList, { borderTopColor: theme.border }]}>
-              {leagueError && (
-                <Text style={[styles.errorText, { color: theme.error }]}>
-                  Error: {leagueError}
-                </Text>
-              )}
-              {leaguePlayers.length === 0 ? (
-                <Text style={[styles.helperLine, { color: theme.textMuted }]}>
-                  Belum ada pemain di liga minggu ini (0 fake bots).
-                </Text>
-              ) : (
-                leaguePlayers.slice(0, 5).map((player, idx) => (
-                  <View key={player.playerId} style={styles.playerRow}>
-                    <Text style={[styles.playerName, { color: theme.text }]}>
-                      #{idx + 1} {player.name} (@{player.username})
-                    </Text>
-                    <Text style={[styles.playerXp, { color: theme.accent }]}>
-                      {player.xp} XP
-                    </Text>
-                  </View>
-                ))
-              )}
-            </View>
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+  const handleChangeProgress = useCallback(
+    (updater: (prev: UserProgress) => UserProgress) => {
+      setProgress((prev) => {
+        const next = updater(prev);
+        saveUserProgressDebounced(next);
+        return next;
+      });
+    },
+    []
   );
-}
 
-export default function App() {
+  const handleFinishOnboarding = useCallback(async (res: NativeOnboardingResult) => {
+    let finalized: UserProgress | null = null;
+    void loadCourseById(res.courseId);
+    setProgress((prev) => {
+      const next: UserProgress = {
+        ...prev,
+        activeCourseId: res.courseId,
+        profile: {
+          ...prev.profile,
+          displayName: res.displayName,
+          username: generateUsernameFromName(res.displayName),
+          avatar: res.avatar,
+          goal: res.goal,
+          skillLevel: res.skillLevel,
+        },
+        settings: {
+          ...prev.settings,
+          bittyPersonality: res.bittyPersonality,
+          dailyGoalMinutes: res.dailyGoalMinutes,
+        },
+      };
+      finalized = next;
+      return next;
+    });
+    await markOnboardingCompleted();
+    if (finalized) {
+      await saveUserProgress(finalized);
+    }
+    setShowOnboarding(false);
+  }, []);
+
+  // Resets learning progress while preserving profile, settings & onboarding status
+  const handleResetProgress = useCallback(() => {
+    setProgress((prev) => {
+      const base = createInitialProgress();
+      const next: UserProgress = {
+        ...base,
+        devicePlayerId: prev.devicePlayerId,
+        activeCourseId: prev.activeCourseId,
+        profile: prev.profile,
+        settings: prev.settings,
+      };
+      void saveUserProgress(next);
+      return next;
+    });
+  }, []);
+
+  const handleWipeData = useCallback(async () => {
+    stopBittyVoice();
+    await wipeAllAppData();
+    const fresh = createInitialProgress();
+    setProgress(fresh);
+    setShowOnboarding(true);
+  }, []);
+
   return (
     <GestureHandlerRootView style={styles.flexOne}>
       <SafeAreaProvider>
-        <BitloopNativeShell />
+        <ThemeProvider
+          presetId={progress.settings.themePresetId}
+          uiFont={progress.settings.uiFont}
+          fontsLoaded={fontsLoaded}
+          animationsEnabled={progress.settings.animationsEnabled}
+          onChangePreset={(id) =>
+            handleChangeProgress((prev) => ({
+              ...prev,
+              settings: { ...prev.settings, themePresetId: id },
+            }))
+          }
+        >
+          {appReady ? (
+            <BitloopRootShell
+              progress={progress}
+              onChangeProgress={handleChangeProgress}
+              showOnboarding={showOnboarding}
+              onFinishOnboarding={(res) => void handleFinishOnboarding(res)}
+              onResetProgress={handleResetProgress}
+              onWipeData={handleWipeData}
+              onReadyLayout={() => void hideSplashSafely()}
+            />
+          ) : (
+            <View style={[styles.flexOne, { backgroundColor: '#181214' }]} />
+          )}
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
-  flexOne: {
+  flexOne: { flex: 1 },
+  safeRoot: { flex: 1, backgroundColor: 'transparent' },
+  tabsHost: {
     flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
   },
-  safeRoot: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    gap: 14,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flexShrink: 1,
-  },
-  emblemTile: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  brandSub: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  pillBadge: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  pillText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  card: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 16,
-    gap: 10,
-  },
-  cardEyebrow: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  metricsGrid: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  metricBox: {
-    flex: 1,
-    borderRadius: 12,
-    padding: 12,
-    gap: 4,
-  },
-  metricValue: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  metricLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  helperLine: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  noticeBanner: {
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  noticeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    lineHeight: 18,
-  },
-  controlsStack: {
-    gap: 10,
-  },
-  splitRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  halfButton: {
-    flex: 1,
-  },
-  primaryButton: {
-    minHeight: 50,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  primaryButtonText: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  secondaryButton: {
-    minHeight: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-  },
-  secondaryButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  logLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  logText: {
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  leagueList: {
-    borderTopWidth: 1,
-    paddingTop: 10,
-    gap: 6,
-  },
-  errorText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  playerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  playerName: {
-    fontSize: 13,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  playerXp: {
-    fontSize: 13,
-    fontWeight: '800',
+  tabPaneAbsolute: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    overflow: 'hidden',
   },
 });

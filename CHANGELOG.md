@@ -3,6 +3,13 @@
 All notable changes to Bitloop are documented in this file.
 Format follows semantic versioning with structured `[NEW]`, `[IMPROVED]`, and `[FIX]` entries.
 
+## [v1.5.1] - 2026-12-20
+### Aplikasi Android 100% Native, Animasi 60fps & Paritas Fitur Penuh
+- [NEW] Migrasi penuh ke aplikasi Android 100% Native (React Native + Expo, tanpa WebView) oleh `gueawan` dengan ukuran APK jauh lebih ringkas.
+- [IMPROVED] Animasi 60fps di UI thread (`react-native-reanimated`), termasuk animasi popup folder, transisi tab mulus, transisi lingkaran ganti tema, dan Guided Tour interaktif.
+- [NEW] Pemutar suara Bitty `.mp3` lokal anti-tumpang-tindih (khusus Bahasa Indonesia), getaran `expo-haptics` asli, notifikasi pengingat lokal, serta sinkronisasi Liga mingguan langsung via Firebase RTDB.
+- [IMPROVED] Paritas penuh 9 tema (5 Gelap + 4 Terang), 8 bahasa pemrograman (128 unit / 640 level), 19 lencana, kustomisasi avatar, pilihan font, dan fitur Tukar Poin / cadangan `.json`.
+
 ## [v1.4.0] - 2026-12-19
 ### Go (Golang), 16 Units per Language, Static Bitty Voice, Firebase League, Offline PLN Tokens & Android APK
 - [NEW] Added `Go (Golang)` as the 8th programming language with 16 progressive units (80 levels), 16 syntax cheat sheets, and a monochrome SVG icon.
