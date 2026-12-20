@@ -1,5 +1,6 @@
 import { AppLocale, BittyPersonality, LanguageKey } from '../models/types';
 import { BittyVoiceClipId, resolveNativeBittyAsset } from './audioAssetMap';
+import { triggerHaptic } from './hapticService';
 
 export type { BittyVoiceClipId } from './audioAssetMap';
 
@@ -307,43 +308,37 @@ export function resetAudioServiceForTests(): void {
   audioModeConfigured = false;
 }
 
+export {
+  haptics,
+  isHapticsEnabled,
+  syncGlobalHapticsEnabled,
+  triggerHaptic,
+} from './hapticService';
+export type { HapticPatternKind } from './hapticService';
+
 /**
- * Real native Android/iOS tactile haptics powered by `expo-haptics`.
+ * Backward-compatible tactile haptic delegate powered by centralized `hapticService`.
  */
 export async function triggerNativeHaptic(
   kind: HapticFeedbackKind,
   enabled: boolean
 ): Promise<void> {
   if (!enabled) return;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Haptics = require('expo-haptics') as {
-      impactAsync: (style: string) => Promise<void>;
-      notificationAsync: (type: string) => Promise<void>;
-      selectionAsync: () => Promise<void>;
-      ImpactFeedbackStyle: { Light: string; Medium: string; Heavy: string };
-      NotificationFeedbackType: { Success: string; Error: string; Warning: string };
-    };
-
-    switch (kind) {
-      case 'tap':
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        return;
-      case 'selection':
-        await Haptics.selectionAsync();
-        return;
-      case 'correct':
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        return;
-      case 'wrong':
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        return;
-      case 'levelUp':
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        return;
-    }
-  } catch {
-    // Graceful no-op outside native mobile runtime
+  switch (kind) {
+    case 'tap':
+      await triggerHaptic('tap', enabled);
+      return;
+    case 'selection':
+      await triggerHaptic('selection', enabled);
+      return;
+    case 'correct':
+      await triggerHaptic('correct', enabled);
+      return;
+    case 'wrong':
+      await triggerHaptic('wrong', enabled);
+      return;
+    case 'levelUp':
+      await triggerHaptic('levelComplete', enabled);
+      return;
   }
 }

@@ -15,8 +15,8 @@ import {
   isBittyVoiceSupportedForLocale,
   playBittyVoice,
   playNativeSfx,
-  triggerNativeHaptic,
 } from '../services/audioService';
+import { haptics } from '../services/hapticService';
 import { pickNextBittyLine } from '../utils/bittyDialogue';
 import { getCourseMetaProgress, getTotalStars } from '../utils/lessonEngine';
 import { getPersonalizedTimeGreeting } from '../utils/timeLocale';
@@ -282,7 +282,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   }, [catalog, progress.completedLessonIds, progress.lessonPartsCompleted, progress.recentCourseIds, progress.lessonStars]);
 
   const openCoursesFolder = () => {
-    void triggerNativeHaptic('tap', hapticsOn);
     void measureRelativeToRoot(coursesIconRef.current).then((rect) => {
       setCoursesOrigin(rect);
       setCoursesOpen(true);
@@ -290,7 +289,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   };
 
   const openSyntaxFolder = () => {
-    void triggerNativeHaptic('tap', hapticsOn);
     onRecordCheatSheetRead?.();
     void measureRelativeToRoot(syntaxIconRef.current).then((rect) => {
       setSyntaxOrigin(rect);
@@ -309,7 +307,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
     if (isRapid) {
       rapidTapRef.current = [];
-      void triggerNativeHaptic('levelUp', hapticsOn);
+      haptics.combo(hapticsOn);
       playNativeSfx('bittyBoop', soundOn, sfxVolume);
       if (voiceSupported && voiceOn) {
         void playBittyVoice('bitty_rapid_tap', {
@@ -322,7 +320,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
       setBittyMood('easterEgg');
       setBittyToast(pickNextBittyLine(personality, 'rapidTap', locale, learnerName));
     } else {
-      void triggerNativeHaptic('tap', hapticsOn);
+      haptics.bittyBoop(hapticsOn);
       playNativeSfx('bittyBoop', soundOn, sfxVolume);
       if (voiceSupported && voiceOn) {
         void playBittyVoice('bitty_tap', {
@@ -345,7 +343,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
   const handlePullRefresh = async () => {
     setRefreshing(true);
-    void triggerNativeHaptic('selection', hapticsOn);
+    haptics.tap(hapticsOn);
     try {
       await onRefreshSync();
     } finally {
@@ -375,7 +373,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             </AppText>
             <TactilePressable
               onPress={() => {
-                void triggerNativeHaptic('selection', hapticsOn);
+                haptics.tap(hapticsOn);
                 playNativeSfx('tap', soundOn, sfxVolume);
                 onOpenReleaseNotes?.();
               }}
@@ -394,7 +392,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             {voiceSupported && (
               <TactilePressable
                 onPress={() => {
-                  void triggerNativeHaptic('selection', hapticsOn);
+                  if (voiceOn) {
+                    haptics.toggleOff(hapticsOn);
+                  } else {
+                    haptics.toggleOn(hapticsOn);
+                  }
                   onToggleBittyVoice();
                 }}
                 accessibilityLabel={voiceOn ? strings.bittyVoiceOnLabel : strings.bittyVoiceOffLabel}
@@ -416,7 +418,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
             <TactilePressable
               onPress={() => {
-                void triggerNativeHaptic('selection', hapticsOn);
+                haptics.tap(hapticsOn);
                 setAboutOpen(true);
               }}
               accessibilityLabel={strings.aboutAppAria}
@@ -430,7 +432,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
             <TactilePressable
               onPress={() => {
-                void triggerNativeHaptic('selection', hapticsOn);
+                haptics.tap(hapticsOn);
                 onStartTour();
               }}
               accessibilityLabel={strings.helpGuideAria}
@@ -568,7 +570,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             <View style={styles.flexOne}>
               <TactilePressable
                 onPress={() => {
-                  void triggerNativeHaptic('tap', hapticsOn);
+                  haptics.tap(hapticsOn);
                   playNativeSfx('tap', soundOn, sfxVolume);
                   onContinueCourse();
                 }}
@@ -606,7 +608,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             <View style={styles.flexOne}>
               <TactilePressable
                 onPress={() => {
-                  void triggerNativeHaptic('selection', hapticsOn);
+                  haptics.tap(hapticsOn);
                   playNativeSfx('tap', soundOn, sfxVolume);
                   onOpenImportProgress();
                 }}
@@ -644,7 +646,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
               <Pressable
                 onPress={() => {
                   if (dockTab !== 'recent') {
-                    void triggerNativeHaptic('selection', hapticsOn);
+                    haptics.tabSwitch(hapticsOn);
                     setDockTab('recent');
                   }
                 }}
@@ -687,7 +689,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
               <Pressable
                 onPress={() => {
                   if (dockTab !== 'stats') {
-                    void triggerNativeHaptic('selection', hapticsOn);
+                    haptics.tabSwitch(hapticsOn);
                     setDockTab('stats');
                   }
                 }}
@@ -738,7 +740,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                 {recentCourses.length === 0 && activeCourse ? (
                   <TactilePressable
                     onPress={() => {
-                      void triggerNativeHaptic('tap', hapticsOn);
+                      haptics.tap(hapticsOn);
                       onContinueCourse();
                     }}
                     style={[
@@ -766,7 +768,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                     <TactilePressable
                       key={meta.id}
                       onPress={() => {
-                        void triggerNativeHaptic('tap', hapticsOn);
+                        haptics.tap(hapticsOn);
                         onSelectCourse(meta.id);
                       }}
                       style={[
@@ -856,7 +858,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             {/* Centered Point Shop Footer Strip */}
             <Pressable
               onPress={() => {
-                void triggerNativeHaptic('tap', hapticsOn);
+                haptics.tap(hapticsOn);
                 playNativeSfx('tap', soundOn, sfxVolume);
                 onOpenResourceShop();
               }}

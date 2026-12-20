@@ -31,8 +31,8 @@ import {
   playBittyVoice,
   playNativeSfx,
   stopBittyVoice,
-  triggerNativeHaptic,
 } from '../services/audioService';
+import { haptics } from '../services/hapticService';
 import { resolveTextFontStyle } from '../theme/typography';
 import { pickNextBittyLine } from '../utils/bittyDialogue';
 import {
@@ -402,7 +402,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     if (!currentQuestion || feedback?.open) return;
     const outcome = requestHintProgression(hintStage, progress.clues);
     if (!outcome.allowed) {
-      void triggerNativeHaptic('wrong', hapticsOn);
+      haptics.wrong(hapticsOn);
       playNativeSfx('wrong', soundOn, sfxVolume);
       triggerShake();
       setHintNotice(
@@ -415,7 +415,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
       return;
     }
 
-    void triggerNativeHaptic('selection', hapticsOn);
+    haptics.tap(hapticsOn);
     playNativeSfx('tap', soundOn, sfxVolume);
     usedAnyClueRef.current = true;
     onConsumeClue();
@@ -445,14 +445,14 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     if (matchedPairIds.includes(rightPairId)) return;
 
     if (selectedLeftId === rightPairId) {
-      void triggerNativeHaptic('correct', hapticsOn);
+      haptics.correct(hapticsOn);
       playNativeSfx('correct', soundOn, sfxVolume);
       triggerCorrectPulse();
       setMatchedPairIds((prev) => [...prev, rightPairId]);
       setSelectedLeftId(null);
       setWrongPairFlash(false);
     } else {
-      void triggerNativeHaptic('wrong', hapticsOn);
+      haptics.wrong(hapticsOn);
       playNativeSfx('wrong', soundOn, sfxVolume);
       triggerShake();
       setWrongPairFlash(true);
@@ -530,7 +530,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
             locale === 'id' ? 'Poin' : 'Points'
           }`
         );
-        void triggerNativeHaptic('levelUp', hapticsOn);
+        haptics.combo(hapticsOn);
         playNativeSfx('combo', soundOn, sfxVolume);
         if (voiceOn) {
           void playBittyVoice('lesson_combo', {
@@ -542,7 +542,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
         }
       } else {
         setComboNotice(null);
-        void triggerNativeHaptic('correct', hapticsOn);
+        haptics.correct(hapticsOn);
         playNativeSfx('correct', soundOn, sfxVolume);
         if (voiceOn) {
           void playBittyVoice('lesson_correct', {
@@ -556,7 +556,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     } else {
       setComboNotice(null);
       triggerShake();
-      void triggerNativeHaptic('wrong', hapticsOn);
+      haptics.wrong(hapticsOn);
       playNativeSfx('wrong', soundOn, sfxVolume);
       const nextHearts = computeHeartsAfterAnswer(progress.hearts, false, isRefillMode);
       if (nextHearts !== progress.hearts) {
@@ -597,6 +597,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     }
 
     if (questionIndex + 1 < totalQuestions) {
+      haptics.tap(hapticsOn);
       playNativeSfx('tap', soundOn, sfxVolume);
       setQuestionIndex((i) => i + 1);
       resetForNextQuestion();
@@ -616,7 +617,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
     const starsEarned = calculateStarsFromAccuracy(reward.accuracyPercent);
     const completedWholeLesson = alreadyCompleted || activePartNumber >= totalParts;
 
-    void triggerNativeHaptic('levelUp', hapticsOn);
+    haptics.levelComplete(hapticsOn);
     playNativeSfx('levelComplete', soundOn, sfxVolume);
 
     if (voiceOn) {
@@ -778,7 +779,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
             <View style={styles.fullWidth}>
               <TactilePressable
                 onPress={() => {
-                  void triggerNativeHaptic('tap', hapticsOn);
+                  haptics.tap(hapticsOn);
                   stopBittyVoice();
                   onExit();
                 }}
@@ -810,7 +811,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
         <View style={[styles.topHeader, { borderBottomColor: theme.border }]}>
           <Pressable
             onPress={() => {
-              void triggerNativeHaptic('selection', hapticsOn);
+              haptics.tap(hapticsOn);
               stopBittyVoice();
               onExit();
             }}
@@ -950,7 +951,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                             pressScale={0.95}
                             disabled={Boolean(feedback?.open)}
                             onPress={() => {
-                              void triggerNativeHaptic('selection', hapticsOn);
+                              haptics.blockRemove(hapticsOn);
                               playNativeSfx('blockRemove', soundOn, sfxVolume);
                               setPlacedIndices((prev) => prev.filter((i) => i !== blockIdx));
                             }}
@@ -986,7 +987,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                           pressScale={0.95}
                           disabled={used || Boolean(feedback?.open)}
                           onPress={() => {
-                            void triggerNativeHaptic('tap', hapticsOn);
+                            haptics.blockPick(hapticsOn);
                             playNativeSfx('blockPick', soundOn, sfxVolume);
                             setPlacedIndices((prev) => [...prev, idx]);
                           }}
@@ -1048,7 +1049,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                           pressScale={0.97}
                           disabled={Boolean(feedback?.open) || Boolean(eliminated)}
                           onPress={() => {
-                            void triggerNativeHaptic('selection', hapticsOn);
+                            haptics.tap(hapticsOn);
                             playNativeSfx('tap', soundOn, sfxVolume);
                             setSelectedOption(opt);
                           }}
@@ -1090,7 +1091,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                         pressScale={0.97}
                         disabled={Boolean(feedback?.open) || Boolean(eliminated)}
                         onPress={() => {
-                          void triggerNativeHaptic('selection', hapticsOn);
+                          haptics.tap(hapticsOn);
                           playNativeSfx('tap', soundOn, sfxVolume);
                           setSelectedBugLine(idx);
                         }}
@@ -1143,7 +1144,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                             pressScale={0.97}
                             disabled={matched || Boolean(feedback?.open)}
                             onPress={() => {
-                              void triggerNativeHaptic('selection', hapticsOn);
+                              haptics.tap(hapticsOn);
                               playNativeSfx('tap', soundOn, sfxVolume);
                               setSelectedLeftId(pair.id);
                             }}
@@ -1284,7 +1285,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                         pressScale={0.92}
                         disabled={Boolean(feedback?.open)}
                         onPress={() => {
-                          void triggerNativeHaptic('tap', hapticsOn);
+                          haptics.tap(hapticsOn);
                           playNativeSfx('tap', soundOn, sfxVolume);
                           setTypedCode((prev) => `${prev}${chip}`);
                         }}
@@ -1326,7 +1327,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                           pressScale={0.97}
                           disabled={Boolean(feedback?.open) || Boolean(eliminated)}
                           onPress={() => {
-                            void triggerNativeHaptic('selection', hapticsOn);
+                            haptics.tap(hapticsOn);
                             playNativeSfx('tap', soundOn, sfxVolume);
                             setSelectedOption(opt);
                           }}
@@ -1381,7 +1382,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                           pressScale={0.97}
                           disabled={Boolean(feedback?.open)}
                           onPress={() => {
-                            void triggerNativeHaptic('selection', hapticsOn);
+                            haptics.tap(hapticsOn);
                             playNativeSfx('tap', soundOn, sfxVolume);
                             setSelectedMultiIds((prev) =>
                               prev.includes(opt.id)
@@ -1468,7 +1469,7 @@ export const LessonScreen: React.FC<LessonScreenProps> = ({
                             pressScale={0.97}
                             disabled={Boolean(feedback?.open)}
                             onPress={() => {
-                              void triggerNativeHaptic('selection', hapticsOn);
+                              haptics.tap(hapticsOn);
                               playNativeSfx('tap', soundOn, sfxVolume);
                               setSelectedBool(btn.val);
                             }}

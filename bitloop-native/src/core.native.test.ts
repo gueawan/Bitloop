@@ -53,6 +53,13 @@ import {
   resetAudioServiceForTests,
   subscribeBittySpeaking,
 } from './services/audioService';
+import {
+  isHapticsEnabled,
+  NativeHapticsModule,
+  resetHapticServiceForTests,
+  syncGlobalHapticsEnabled,
+  triggerHaptic,
+} from './services/hapticService';
 import { parseUpdateOfferFromGitHubRelease } from './services/remoteSyncService';
 import {
   BITTY_PERSONALITY_CLIP_IDS,
@@ -555,4 +562,156 @@ test('v1.6.1 preloaded tactile SFX assets (17 WAVs), Bitty reactive speaking sta
   assert.equal(await getLastSeenChangelogVersion(store), '1.6.1');
   await wipeAllAppData(store);
   assert.equal(await getLastSeenChangelogVersion(store), null);
+});
+
+test('hardware-aware hapticService enforces global mute, API 34 AndroidHaptics, API 24 fallback, slider throttle & multi-beat patterns', async () => {
+  resetHapticServiceForTests();
+
+  const events: string[] = [];
+  const createMockModule = (failAndroidPrimitives = false): NativeHapticsModule => ({
+    impactAsync: async (style) => {
+      events.push(`impact:${style}`);
+    },
+    notificationAsync: async (type) => {
+      events.push(`notify:${type}`);
+    },
+    selectionAsync: async () => {
+      events.push('selection');
+    },
+    performAndroidHapticsAsync: async (type) => {
+      if (failAndroidPrimitives) throw new Error('unsupported primitive');
+      events.push(`android:${type}`);
+    },
+    ImpactFeedbackStyle: {
+      Light: 'light',
+      Medium: 'medium',
+      Heavy: 'heavy',
+      Soft: 'soft',
+      Rigid: 'rigid',
+    },
+    NotificationFeedbackType: {
+      Success: 'success',
+      Warning: 'warning',
+      Error: 'error',
+    },
+    AndroidHaptics: {
+      Confirm: 'confirm',
+      Reject: 'reject',
+      Toggle_On: 'toggle-on',
+      Toggle_Off: 'toggle-off',
+      Clock_Tick: 'clock-tick',
+      Segment_Frequent_Tick: 'segment-frequent-tick',
+      Context_Click: 'context-click',
+      Keyboard_Tap: 'keyboard-tap',
+    },
+  });
+
+  const noDelay = async () => {};
+
+  // 1. Turning OFF Getaran Haptik strictly silences all patterns
+  syncGlobalHapticsEnabled(false);
+  assert.equal(isHapticsEnabled(), false);
+  const silenced = await triggerHaptic('correct', undefined, {
+    platformOs: 'android',
+    androidApiLevel: 34,
+    hapticsModule: createMockModule(),
+    delayMs: noDelay,
+  });
+  assert.equal(silenced, false);
+  assert.equal(events.length, 0);
+
+  // 2. Modern Android (API 34) uses native AndroidHaptics primitives
+  syncGlobalHapticsEnabled(true);
+  const mod34 = createMockModule();
+  let fakeClock = 1000;
+  const rt34 = {
+    platformOs: 'android' as const,
+    androidApiLevel: 34,
+    hapticsModule: mod34,
+    delayMs: noDelay,
+    nowMs: () => fakeClock,
+  };
+
+  assert.equal(await triggerHaptic('tap', undefined, rt34), true);
+  assert.equal(await triggerHaptic('tabSwitch', undefined, rt34), true);
+  assert.equal(await triggerHaptic('toggleOn', undefined, rt34), true);
+  assert.equal(await triggerHaptic('toggleOff', undefined, rt34), true);
+  assert.equal(await triggerHaptic('folderOpen', undefined, rt34), true);
+  assert.equal(await triggerHaptic('correct', undefined, rt34), true);
+  assert.equal(await triggerHaptic('wrong', undefined, rt34), true);
+  assert.equal(await triggerHaptic('sliderTick', undefined, rt34), true);
+  // Slider tick within 24ms must be throttled
+  fakeClock += 10;
+  assert.equal(await triggerHaptic('sliderTick', undefined, rt34), false);
+  // After >= 24ms it fires cleanly again
+  fakeClock += 20;
+  assert.equal(await triggerHaptic('sliderTick', undefined, rt34), true);
+
+  assert.deepEqual(events, [
+    'android:keyboard-tap',
+    'android:clock-tick',
+    'android:toggle-on',
+    'android:toggle-off',
+    'android:context-click',
+    'android:confirm',
+    'android:reject',
+    'android:segment-frequent-tick',
+    'android:segment-frequent-tick',
+  ]);
+
+  // 3. Multi-beat sequences (bittyBoop, combo, levelComplete) fire distinct rhythmic beats
+  events.length = 0;
+  assert.equal(await triggerHaptic('bittyBoop', undefined, rt34), true);
+  assert.deepEqual(events, ['impact:light', 'impact:soft']);
+
+  events.length = 0;
+  assert.equal(await triggerHaptic('combo', undefined, rt34), true);
+  assert.deepEqual(events, ['impact:light', 'android:confirm']);
+
+  events.length = 0;
+  assert.equal(await triggerHaptic('levelComplete', undefined, rt34), true);
+  assert.deepEqual(events, ['impact:light', 'impact:medium', 'android:confirm']);
+
+  // 4. Older Android (API 24) falls back cleanly to impactAsync/notificationAsync/selectionAsync
+  events.length = 0;
+  const rt24 = {
+    platformOs: 'android' as const,
+    androidApiLevel: 24,
+    hapticsModule: createMockModule(),
+    delayMs: noDelay,
+    nowMs: () => {
+      fakeClock += 50;
+      return fakeClock;
+    },
+  };
+  assert.equal(await triggerHaptic('tap', undefined, rt24), true);
+  assert.equal(await triggerHaptic('tabSwitch', undefined, rt24), true);
+  assert.equal(await triggerHaptic('sliderTick', undefined, rt24), true);
+  assert.equal(await triggerHaptic('correct', undefined, rt24), true);
+  assert.equal(await triggerHaptic('wrong', undefined, rt24), true);
+  assert.equal(await triggerHaptic('blockPick', undefined, rt24), true);
+  assert.equal(await triggerHaptic('blockRemove', undefined, rt24), true);
+  assert.deepEqual(events, [
+    'impact:light',
+    'selection',
+    'selection',
+    'notify:success',
+    'notify:error',
+    'impact:rigid',
+    'impact:soft',
+  ]);
+
+  // 5. Device driver rejecting AndroidHaptics primitive falls back gracefully without crashing
+  events.length = 0;
+  const rtFailingPrimitive = {
+    platformOs: 'android' as const,
+    androidApiLevel: 34,
+    hapticsModule: createMockModule(true),
+    delayMs: noDelay,
+  };
+  assert.equal(await triggerHaptic('correct', undefined, rtFailingPrimitive), true);
+  assert.equal(await triggerHaptic('wrong', undefined, rtFailingPrimitive), true);
+  assert.deepEqual(events, ['notify:success', 'notify:error']);
+
+  resetHapticServiceForTests();
 });

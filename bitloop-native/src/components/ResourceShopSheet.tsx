@@ -24,7 +24,7 @@ import {
   RedeemRewardBundle,
 } from '../utils/lessonEngine';
 import { getMyDeviceCode, redeemCode } from '../services/redeemService';
-import { triggerNativeHaptic } from '../services/audioService';
+import { haptics } from '../services/hapticService';
 import { AppText } from './AppText';
 import { SlideUpSheet } from './SlideUpSheet';
 import { TactilePressable } from './TactileButton';
@@ -168,7 +168,7 @@ export const ResourceShopSheet: React.FC<ResourceShopSheetProps> = ({
       if (alive) setDeviceCode(code);
     });
     if (isDepletedMode) {
-      void triggerNativeHaptic('wrong', hapticsOn);
+      haptics.wrong(hapticsOn);
     }
     return () => {
       alive = false;
@@ -189,7 +189,7 @@ export const ResourceShopSheet: React.FC<ResourceShopSheetProps> = ({
 
   const handleCopyDeviceId = () => {
     // Synchronous 0ms UI update + light haptic + clipboard write (never Share sheet)
-    void triggerNativeHaptic('selection', hapticsOn);
+    haptics.tap(hapticsOn);
     setCopiedDeviceId(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopiedDeviceId(false), 2000);
@@ -201,10 +201,9 @@ export const ResourceShopSheet: React.FC<ResourceShopSheetProps> = ({
   const handleBuyHeart = () => {
     const res = onExchangeHeart();
     if (res.ok) {
-      void triggerNativeHaptic('levelUp', hapticsOn);
       setFeedback({ kind: 'success', message: strings.exchangeHeartSuccess });
     } else {
-      void triggerNativeHaptic('wrong', hapticsOn);
+      haptics.wrong(hapticsOn);
       setFeedback({
         kind: 'error',
         message:
@@ -218,10 +217,9 @@ export const ResourceShopSheet: React.FC<ResourceShopSheetProps> = ({
   const handleBuyClue = () => {
     const res = onExchangeClue();
     if (res.ok) {
-      void triggerNativeHaptic('levelUp', hapticsOn);
       setFeedback({ kind: 'success', message: strings.exchangeClueSuccess });
     } else {
-      void triggerNativeHaptic('wrong', hapticsOn);
+      haptics.wrong(hapticsOn);
       setFeedback({ kind: 'error', message: strings.exchangeInsufficientPoints });
     }
   };
@@ -229,7 +227,7 @@ export const ResourceShopSheet: React.FC<ResourceShopSheetProps> = ({
   const handleRedeem = async () => {
     if (isRedeeming) return;
     if (!codeInput.trim()) {
-      void triggerNativeHaptic('wrong', hapticsOn);
+      haptics.wrong(hapticsOn);
       setFeedback({ kind: 'error', message: strings.redeemInvalid });
       return;
     }
@@ -239,7 +237,6 @@ export const ResourceShopSheet: React.FC<ResourceShopSheetProps> = ({
       const outcome = await redeemCode(codeInput, { deviceCode });
       if (outcome.status === 'success' && outcome.reward) {
         onApplyRedeemReward(outcome.reward);
-        void triggerNativeHaptic('levelUp', hapticsOn);
         setCodeInput('');
         const rewardParts: string[] = [];
         if (outcome.reward.refillHeartsToMax) {
@@ -262,16 +259,16 @@ export const ResourceShopSheet: React.FC<ResourceShopSheetProps> = ({
             : strings.redeemSuccessPoints(0);
         setFeedback({ kind: 'success', message: summaryText });
       } else if (outcome.status === 'wrong_device') {
-        void triggerNativeHaptic('wrong', hapticsOn);
+        haptics.wrong(hapticsOn);
         setFeedback({ kind: 'error', message: strings.redeemWrongDevice });
       } else if (outcome.status === 'already_claimed') {
-        void triggerNativeHaptic('wrong', hapticsOn);
+        haptics.wrong(hapticsOn);
         setFeedback({ kind: 'error', message: strings.redeemAlreadyUsed });
       } else if (outcome.status === 'expired') {
-        void triggerNativeHaptic('wrong', hapticsOn);
+        haptics.wrong(hapticsOn);
         setFeedback({ kind: 'error', message: strings.redeemExpired });
       } else {
-        void triggerNativeHaptic('wrong', hapticsOn);
+        haptics.wrong(hapticsOn);
         setFeedback({ kind: 'error', message: strings.redeemInvalid });
       }
     } finally {
@@ -318,7 +315,7 @@ export const ResourceShopSheet: React.FC<ResourceShopSheetProps> = ({
 
           <Pressable
             onPress={() => {
-              void triggerNativeHaptic('selection', hapticsOn);
+              haptics.tap(hapticsOn);
               onClose();
             }}
             accessibilityLabel={strings.close}
@@ -549,7 +546,7 @@ export const ResourceShopSheet: React.FC<ResourceShopSheetProps> = ({
             {mode === 'hearts_depleted' && onStartRefillPractice && (
               <Pressable
                 onPress={() => {
-                  void triggerNativeHaptic('tap', hapticsOn);
+                  haptics.tap(hapticsOn);
                   onStartRefillPractice();
                 }}
                 style={[

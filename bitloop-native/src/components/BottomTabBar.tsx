@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '../context/ThemeContext';
 import { AvatarConfig } from '../models/types';
-import { triggerNativeHaptic } from '../services/audioService';
+import { haptics } from '../services/hapticService';
 import { UserAvatar } from './UserAvatar';
 
 export type MainTabId = 'home' | 'learn' | 'league' | 'profile';
@@ -340,7 +340,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
                       onSelectTab(tabId);
                       if (hapticsEnabled) {
                         queueMicrotask(() => {
-                          void triggerNativeHaptic('selection', true);
+                          haptics.tabSwitch(true);
                         });
                       }
                     }

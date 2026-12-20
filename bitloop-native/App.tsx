@@ -49,12 +49,14 @@ import {
   UpdateOffer,
 } from './src/services/remoteSyncService';
 import {
+  haptics,
   isBittyVoiceSupportedForLocale,
   playNativeSfx,
   playNativeSfxAuto,
   preloadNativeSfx,
   releaseNativeSfx,
   stopBittyVoice,
+  syncGlobalHapticsEnabled,
   syncGlobalSfxSettings,
 } from './src/services/audioService';
 import {
@@ -877,7 +879,10 @@ function BitloopRootShell({
       outcome = { ok: false, reason: res.reason };
       return prev;
     });
-    if (outcome.ok) playNativeSfxAuto('reward');
+    if (outcome.ok) {
+      playNativeSfxAuto('reward');
+      haptics.reward();
+    }
     return outcome;
   }, [onChangeProgress]);
 
@@ -892,13 +897,17 @@ function BitloopRootShell({
       outcome = { ok: false, reason: res.reason };
       return prev;
     });
-    if (outcome.ok) playNativeSfxAuto('reward');
+    if (outcome.ok) {
+      playNativeSfxAuto('reward');
+      haptics.reward();
+    }
     return outcome;
   }, [onChangeProgress]);
 
   const handleApplyRedeemReward = useCallback(
     (reward: RedeemRewardBundle) => {
       playNativeSfxAuto('reward');
+      haptics.reward();
       onChangeProgress((prev) => applyRedeemBundleToProgress(prev, reward));
     },
     [onChangeProgress]
@@ -911,7 +920,10 @@ function BitloopRootShell({
       gained = res.bonusPointsEarned;
       return res.progress;
     });
-    if (gained > 0) playNativeSfxAuto('reward');
+    if (gained > 0) {
+      playNativeSfxAuto('reward');
+      haptics.reward();
+    }
     return gained;
   }, [catalog, onChangeProgress]);
 
@@ -1330,7 +1342,12 @@ export default function App() {
       progress.settings.soundEnabled,
       progress.settings.sfxVolume ?? 70
     );
-  }, [progress.settings.soundEnabled, progress.settings.sfxVolume]);
+    syncGlobalHapticsEnabled(progress.settings.hapticsEnabled);
+  }, [
+    progress.settings.soundEnabled,
+    progress.settings.sfxVolume,
+    progress.settings.hapticsEnabled,
+  ]);
 
   useEffect(() => {
     if (hydrated) {

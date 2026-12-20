@@ -313,7 +313,6 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = React
                 <TactilePressable
                   onPress={() => {
                     const earned = onClaimAchievementBonus();
-                    void triggerNativeHaptic('levelUp', hapticsOn);
                     if (earned > 0) {
                       setClaimToast(`+${earned} ${strings.points}`);
                       setTimeout(() => setClaimToast(null), 2200);
@@ -595,7 +594,6 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = React
                   <TactilePressable
                     onPress={() => {
                       const earned = onClaimAchievementBonus();
-                      void triggerNativeHaptic('levelUp', hapticsOn);
                       setSelectedBadge(null);
                       if (earned > 0) {
                         setClaimToast(`+${earned} ${strings.points}`);

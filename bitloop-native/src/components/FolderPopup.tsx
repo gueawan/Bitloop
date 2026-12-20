@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OverlayPortal, useOverlayPortal } from '../context/OverlayPortalContext';
 import { useTheme } from '../context/ThemeContext';
 import { playNativeSfxAuto } from '../services/audioService';
+import { haptics } from '../services/hapticService';
 import {
   computeFolderSlotGeometry,
   evaluateFolderFlightFrame,
@@ -187,6 +188,7 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
 
       if (visible) {
         playNativeSfxAuto('folderOpen');
+        haptics.folderOpen();
         touchdownFiredRef.current = false;
         onFlightRef.current?.(true);
         syncGeometry();
@@ -209,6 +211,7 @@ export const FolderPopup: React.FC<FolderPopupProps> = React.memo(
         });
       } else if (mountedRef.current) {
         playNativeSfxAuto('folderClose');
+        haptics.folderClose();
         syncGeometry();
         isClosingSv.value = true;
 

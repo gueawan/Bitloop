@@ -32,8 +32,8 @@ import {
   playBittyVoice,
   playNativeSfx,
   stopBittyVoice,
-  triggerNativeHaptic,
 } from '../services/audioService';
+import { haptics, syncGlobalHapticsEnabled } from '../services/hapticService';
 import {
   requestNativeNotificationPermission,
   syncScheduledNotifications,
@@ -143,15 +143,21 @@ const VolumeSliderSection: React.FC<{
     }
   }, [clampedProp, pctSv, isDraggingSv, lastStepSv]);
 
-  const updateDraftLabel = useCallback((stepped: number) => {
-    setDisplayPct(stepped);
-  }, []);
-
-  const commitFinalValue = useCallback(
+  const updateDraftLabel = useCallback(
     (stepped: number) => {
       setDisplayPct(stepped);
+      haptics.sliderTick(hapticsEnabled);
+    },
+    [hapticsEnabled]
+  );
+
+  const commitFinalValue = useCallback(
+    (stepped: number, fromTap: boolean) => {
+      setDisplayPct(stepped);
       onCommit(stepped);
-      void triggerNativeHaptic('selection', hapticsEnabled);
+      if (fromTap) {
+        haptics.sliderTick(hapticsEnabled);
+      }
       if (!disabled && stepped > 0) {
         playNativeSfx('tap', true, stepped);
       }
@@ -194,7 +200,7 @@ const VolumeSliderSection: React.FC<{
       const stepped = Math.max(0, Math.min(100, Math.round(pctSv.value / 5) * 5));
       pctSv.value = stepped;
       lastStepSv.value = stepped;
-      runOnJS(commitFinalValue)(stepped);
+      runOnJS(commitFinalValue)(stepped, false);
     });
 
   const tapGesture = Gesture.Tap()
@@ -207,7 +213,7 @@ const VolumeSliderSection: React.FC<{
       const stepped = Math.max(0, Math.min(100, Math.round((ratio * 100) / 5) * 5));
       pctSv.value = stepped;
       lastStepSv.value = stepped;
-      runOnJS(commitFinalValue)(stepped);
+      runOnJS(commitFinalValue)(stepped, true);
     });
 
   const combinedGesture = Gesture.Race(panGesture, tapGesture);
@@ -384,10 +390,9 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
 
   const handleSelectThemePreset = useCallback(
     (presetId: string, origin?: ThemeTransitionOrigin) => {
-      void triggerNativeHaptic('selection', hapticsOn);
       setThemePresetId(presetId, origin);
     },
-    [hapticsOn, setThemePresetId]
+    [setThemePresetId]
   );
   const voiceSupported = isBittyVoiceSupportedForLocale(locale);
   const activeLangPref: LanguagePreference = settings.languagePreference ?? settings.locale ?? 'auto';
@@ -421,10 +426,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
   ];
 
   const handleToggleNotifications = async (nextEnabled: boolean) => {
-    void triggerNativeHaptic('selection', hapticsOn);
     if (nextEnabled) {
       const perm = await requestNativeNotificationPermission();
       if (perm !== 'granted') {
+        haptics.wrong(hapticsOn);
         Alert.alert(
           locale === 'id' ? 'Izin Notifikasi' : 'Notification Permission',
           strings.notificationsPermissionDenied
@@ -447,7 +452,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
   };
 
   const handleChangeReminderTime = (nextTime: string) => {
-    void triggerNativeHaptic('selection', hapticsOn);
+    haptics.tap(hapticsOn);
     onUpdateSettings({ reminderTime: nextTime });
     if (settings.notificationsEnabled) {
       void syncScheduledNotifications({
@@ -465,7 +470,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
   };
 
   const handleTestNotification = () => {
-    void triggerNativeHaptic('levelUp', hapticsOn);
+    haptics.bittyBoop(hapticsOn);
     const learnerName = progress.profile.displayName || strings.motivationalFallbackName;
     const sampleQuote = getBittyLine(activePersonality, 'preview', locale, learnerName);
     setTestNotifBanner(`Bitty (${strings.bittyPersonalityNames[activePersonality]}): "${sampleQuote}"`);
@@ -475,21 +480,23 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
   const handleExport = async () => {
     try {
       await onExportBackup();
+      haptics.correct(hapticsOn);
       setStorageNotice({ ok: true, text: strings.exportSuccess });
     } catch {
+      haptics.wrong(hapticsOn);
       setStorageNotice({ ok: false, text: strings.importErrorInvalid });
     }
   };
 
   const handleConfirmReset = () => {
-    void triggerNativeHaptic('wrong', hapticsOn);
+    haptics.wrong(hapticsOn);
     onResetProgress();
     setShowResetConfirm(false);
     setStorageNotice({ ok: true, text: strings.resetSuccess });
   };
 
   const handleConfirmWipe = () => {
-    void triggerNativeHaptic('wrong', hapticsOn);
+    haptics.wrong(hapticsOn);
     Alert.alert(strings.wipeDataDialogTitle, strings.wipeDataDialogBody, [
       { text: strings.cancel, style: 'cancel' },
       {
@@ -504,7 +511,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
   };
 
   const handleCheckUpdates = async () => {
-    void triggerNativeHaptic('selection', hapticsOn);
+    haptics.tap(hapticsOn);
     setUpdateChecking(true);
     setRemoteStatus(null);
     const res = await syncAllRemoteContent({
@@ -548,7 +555,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
         </AppText>
         <Pressable
           onPress={() => {
-            void triggerNativeHaptic('selection', hapticsOn);
+            haptics.tap(hapticsOn);
             onClose();
           }}
           accessibilityLabel={strings.close}
@@ -623,7 +630,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
           <View style={[styles.segmentedBox, { backgroundColor: theme.bg, borderColor: theme.border }]}>
             <Pressable
               onPress={() => {
-                void triggerNativeHaptic('selection', hapticsOn);
+                haptics.tap(hapticsOn);
                 const nextLocale = resolveAppLocale('auto');
                 if (!isBittyVoiceSupportedForLocale(nextLocale)) stopBittyVoice();
                 onUpdateSettings({ languagePreference: 'auto', locale: nextLocale });
@@ -657,7 +664,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                   <Pressable
                     key={opt.id}
                     onPress={() => {
-                      void triggerNativeHaptic('selection', hapticsOn);
+                      haptics.tap(hapticsOn);
                       const nextLocale = resolveAppLocale(opt.id);
                       if (!isBittyVoiceSupportedForLocale(nextLocale)) stopBittyVoice();
                       onUpdateSettings({ languagePreference: opt.id, locale: nextLocale });
@@ -727,7 +734,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                 <Pressable
                   key={opt.id}
                   onPress={() => {
-                    void triggerNativeHaptic('selection', hapticsOn);
+                    haptics.tap(hapticsOn);
                     onUpdateSettings({ uiFont: opt.id });
                   }}
                   style={[
@@ -795,6 +802,11 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               <ToggleSwitch
                 value={Boolean(settings.notificationsEnabled)}
                 onValueChange={(val) => {
+                  if (val) {
+                    haptics.toggleOn(hapticsOn);
+                  } else {
+                    haptics.toggleOff(hapticsOn);
+                  }
                   playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
                   void handleToggleNotifications(val);
                 }}
@@ -904,7 +916,11 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               <ToggleSwitch
                 value={settings.soundEnabled}
                 onValueChange={(val) => {
-                  void triggerNativeHaptic('selection', hapticsOn);
+                  if (val) {
+                    haptics.toggleOn(hapticsOn);
+                  } else {
+                    haptics.toggleOff(hapticsOn);
+                  }
                   onUpdateSettings({ soundEnabled: val });
                   if (val) {
                     playNativeSfx('toggleOn', true, settings.sfxVolume ?? 70);
@@ -947,6 +963,11 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                 disabled={!voiceSupported}
                 onValueChange={(val) => {
                   if (!val) stopBittyVoice();
+                  if (val) {
+                    haptics.toggleOn(hapticsOn);
+                  } else {
+                    haptics.toggleOff(hapticsOn);
+                  }
                   playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
                   onUpdateSettings({ bittyVoiceEnabled: val });
                 }}
@@ -969,6 +990,10 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               <ToggleSwitch
                 value={settings.hapticsEnabled}
                 onValueChange={(val) => {
+                  syncGlobalHapticsEnabled(val);
+                  if (val) {
+                    haptics.toggleOn(true);
+                  }
                   playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
                   onUpdateSettings({ hapticsEnabled: val });
                 }}
@@ -991,6 +1016,11 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               <ToggleSwitch
                 value={settings.animationsEnabled}
                 onValueChange={(val) => {
+                  if (val) {
+                    haptics.toggleOn(hapticsOn);
+                  } else {
+                    haptics.toggleOff(hapticsOn);
+                  }
                   playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
                   onUpdateSettings({ animationsEnabled: val });
                 }}
@@ -1013,6 +1043,11 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
               <ToggleSwitch
                 value={settings.motivationalMessagesEnabled}
                 onValueChange={(val) => {
+                  if (val) {
+                    haptics.toggleOn(hapticsOn);
+                  } else {
+                    haptics.toggleOff(hapticsOn);
+                  }
                   playNativeSfx(val ? 'toggleOn' : 'toggleOff', settings.soundEnabled, settings.sfxVolume ?? 70);
                   onUpdateSettings({ motivationalMessagesEnabled: val });
                 }}
@@ -1041,7 +1076,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                   <Pressable
                     key={mode}
                     onPress={() => {
-                      void triggerNativeHaptic('selection', hapticsOn);
+                      haptics.bittyBoop(hapticsOn);
                       onUpdateSettings({ bittyPersonality: mode });
                       if (voiceSupported && settings.bittyVoiceEnabled) {
                         void playBittyVoice('onboarding_03_preview', {
@@ -1097,7 +1132,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                     <Pressable
                       key={opt.id}
                       onPress={() => {
-                        void triggerNativeHaptic('selection', hapticsOn);
+                        haptics.tap(hapticsOn);
                         onUpdateSettings({ codeFontSize: opt.id });
                       }}
                       style={[
@@ -1135,7 +1170,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
                     <Pressable
                       key={mins}
                       onPress={() => {
-                        void triggerNativeHaptic('selection', hapticsOn);
+                        haptics.tap(hapticsOn);
                         onUpdateSettings({ dailyGoalMinutes: mins });
                       }}
                       style={[
@@ -1181,7 +1216,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
             <TactilePressable
               containerStyle={styles.gridHalf}
               onPress={() => {
-                void triggerNativeHaptic('selection', hapticsOn);
+                haptics.tap(hapticsOn);
                 onClose();
                 setTimeout(onOpenImportBackup, 220);
               }}
@@ -1196,7 +1231,7 @@ export const SettingsBottomSheet: React.FC<SettingsBottomSheetProps> = React.mem
             <TactilePressable
               containerStyle={styles.gridHalf}
               onPress={() => {
-                void triggerNativeHaptic('selection', hapticsOn);
+                haptics.tap(hapticsOn);
                 setShowResetConfirm(true);
               }}
               style={[styles.storageBtn, { backgroundColor: theme.bg, borderColor: theme.border }]}

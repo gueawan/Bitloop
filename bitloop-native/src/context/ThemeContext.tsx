@@ -18,6 +18,7 @@ import {
 } from '../theme/presets';
 import { BitloopFontTokens, resolveFontTokens } from '../theme/typography';
 import { playNativeSfxAuto } from '../services/audioService';
+import { haptics } from '../services/hapticService';
 import { ThemeRevealOverlay, ThemeRippleSpec } from '../components/ThemeRevealOverlay';
 
 export interface ThemeTransitionOrigin {
@@ -81,6 +82,7 @@ export const ThemeProvider: React.FC<{
 
       const nextPreset = getThemePresetById(nextId);
       playNativeSfxAuto('themeSwitch');
+      haptics.themeSwitch();
 
       // Apply the new theme immediately inside startTransition so visible UI stays crisp in 1 frame
       startTransition(() => {

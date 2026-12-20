@@ -21,7 +21,8 @@ import { useTheme } from '../context/ThemeContext';
 import { AppStrings, getStrings } from '../l10n/strings';
 import { AppLocale, BittyPersonality, CheatSheet, Course, CourseMeta, Lesson, Unit, UserProgress } from '../models/types';
 import { getCachedCourseById, loadCourseById } from '../services/courseRepository';
-import { playNativeSfx, playNativeSfxAuto, triggerNativeHaptic } from '../services/audioService';
+import { playNativeSfx, playNativeSfxAuto } from '../services/audioService';
+import { haptics } from '../services/hapticService';
 import { resolveCodeFontNumericSize } from '../theme/fonts';
 import { pickNextBittyLine } from '../utils/bittyDialogue';
 import {
@@ -289,12 +290,12 @@ const UnitBittyFloating: React.FC<{
 
       if (recent.length >= 3) {
         tapsRef.current = [];
-        void triggerNativeHaptic('levelUp', hapticsEnabled);
+        haptics.combo(hapticsEnabled);
         playNativeSfxAuto('bittyBoop');
         setMood('easterEgg');
         setTip(pickNextBittyLine(personality, 'rapidTap', locale, learnerName));
       } else {
-        void triggerNativeHaptic('tap', hapticsEnabled);
+        haptics.bittyBoop(hapticsEnabled);
         playNativeSfxAuto('bittyBoop');
         setMood('happy');
         setTip(pickNextBittyLine(personality, 'welcomeTip', locale, learnerName));
@@ -689,7 +690,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
 
   const handleSelectSection = useCallback(
     (index: number) => {
-      void triggerNativeHaptic('selection', hapticsOn);
+      haptics.tap(hapticsOn);
       playNativeSfx('tap', soundOn, sfxVolume);
       setSectionPickerOpen(false);
       setOpenPopoverLessonId(null);
@@ -714,7 +715,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
     const firstUnit = course.units[0];
     const firstLesson = firstUnit.lessons[0];
     if (!firstLesson) return;
-    void triggerNativeHaptic('tap', hapticsOn);
+    haptics.tap(hapticsOn);
     onStartLesson(course, firstUnit, firstLesson, true);
   };
 
@@ -733,7 +734,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
         <View style={styles.topBarLeft}>
           <TactilePressable
             onPress={() => {
-              void triggerNativeHaptic('selection', hapticsOn);
+              haptics.tap(hapticsOn);
               onBack();
             }}
             accessibilityLabel={strings.back}
@@ -766,7 +767,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
         <View style={styles.topBarRight}>
           <TactilePressable
             onPress={() => {
-              void triggerNativeHaptic('selection', hapticsOn);
+              haptics.tap(hapticsOn);
               onOpenResourceShop('shop');
             }}
             style={[
@@ -782,7 +783,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
 
           <TactilePressable
             onPress={() => {
-              void triggerNativeHaptic('selection', hapticsOn);
+              haptics.tap(hapticsOn);
               onOpenResourceShop(outOfHearts ? 'hearts_depleted' : 'shop');
             }}
             style={[
@@ -831,7 +832,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
               <View style={styles.refillActionsRow}>
                 <TactilePressable
                   onPress={() => {
-                    void triggerNativeHaptic('tap', hapticsOn);
+                    haptics.tap(hapticsOn);
                     onOpenResourceShop('hearts_depleted');
                   }}
                   style={[
@@ -902,7 +903,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
 
               <TactilePressable
                 onPress={() => {
-                  void triggerNativeHaptic('selection', hapticsOn);
+                  haptics.tap(hapticsOn);
                   setOpenPopoverLessonId(null);
                   setSectionPickerOpen(true);
                 }}
@@ -1017,7 +1018,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
 
                     <TactilePressable
                       onPress={() => {
-                        void triggerNativeHaptic('tap', hapticsOn);
+                        haptics.tap(hapticsOn);
                         playNativeSfx('tap', soundOn, sfxVolume);
                         setActiveCheatSheet({
                           sheet: unit.cheatSheet,
@@ -1092,7 +1093,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                             <TactilePressable
                               disabled={!isReady}
                               onPress={() => {
-                                void triggerNativeHaptic('levelUp', hapticsOn);
+                                haptics.reward(hapticsOn);
                                 playNativeSfx('reward', soundOn, sfxVolume);
                                 onClaimChest(unit.id);
                                 setJustClaimedChestId(unit.id);
@@ -1259,7 +1260,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
                               pressTranslateY={4}
                               pressScale={0.96}
                               onPress={() => {
-                                void triggerNativeHaptic('selection', hapticsOn);
+                                haptics.tap(hapticsOn);
                                 playNativeSfx('tap', soundOn, sfxVolume);
                                 setOpenPopoverLessonId((prev) =>
                                   prev === lesson.id ? null : lesson.id
@@ -1428,7 +1429,7 @@ export const LearnScreen: React.FC<LearnScreenProps> = React.memo(({
 
                             <TactilePressable
                               onPress={() => {
-                                void triggerNativeHaptic('tap', hapticsOn);
+                                haptics.tap(hapticsOn);
                                 playNativeSfx('tap', soundOn, sfxVolume);
                                 setOpenPopoverLessonId(null);
                                 if (progress.hearts <= 0) {
