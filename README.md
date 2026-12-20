@@ -61,29 +61,77 @@ Bitloop is maintained by **[@gueawan](https://github.com/gueawan)** in two editi
 ```text
 .
 ├── .github/workflows/
-│   ├── build-native-apk.yml     # Cloud Release APK build & GitHub Releases auto-publish
-│   └── build-apk.yml            # Legacy Capacitor APK workflow
-├── bitloop-native/              # 100% Native Android app (React Native + Expo, v1.6.1)
-│   ├── assets/audio/
-│   │   ├── bitty/               # 77 bundled Indonesian Bitty .mp3 voice clips
-│   │   └── sfx/                 # 17 preloaded tactile .wav SFX assets
-│   ├── plugins/                 # Expo config plugins (minSdk 24, edge-to-edge nav, signing)
+│   ├── build-native-apk.yml          # Release APK build & GitHub Releases auto-publish (v*)
+│   └── build-apk.yml                 # Legacy Capacitor WebView APK workflow
+│
+├── bitloop-native/                   # Native Android Edition (React Native + Expo, v1.6.1)
+│   ├── assets/
+│   │   ├── audio/
+│   │   │   ├── bitty/                # 77 bundled Indonesian Bitty .mp3 voice clips
+│   │   │   └── sfx/                  # 17 preloaded tactile .wav SFX assets
+│   │   ├── icon.png                  # App launcher & adaptive icon assets
+│   │   └── splash-icon.png           # Native boot splash asset
+│   ├── plugins/
+│   │   ├── withMinSdk24.js           # Guarantees Android 7.0+ (API 24) minSdkVersion
+│   │   ├── withTransparentNavBar.js  # Transparent edge-to-edge system bar styles
+│   │   ├── withReleaseDebugSigning.js# Release APK signing config hook
+│   │   └── withMavenMirror.js        # Google Maven mirror for reliable CI builds
 │   ├── src/
-│   │   ├── components/          # BittyMascot, FolderPopup, SlideUpSheet, SpotlightTour, etc.
-│   │   ├── context/             # ThemeContext (radial ripple) & OverlayPortalContext
-│   │   ├── data/                # All 8 language curricula (128 units / 640 levels)
-│   │   ├── screens/             # Onboarding, Home, Learn, Lesson, League, Profile
-│   │   ├── services/            # audioService, sfxService, leagueService, remoteSyncService, storage
-│   │   ├── theme/               # 9 presets, typography & reactive code font sizing
-│   │   └── utils/               # lessonEngine, leagueEngine, folderMotion, redeemToken
-│   ├── App.tsx                  # Root shell, startup splash, boot-up, spring tabs, modals
-│   ├── app.config.ts            # Expo Android config (dev.gueawan.bitloop, v1.6.1)
-│   └── babel.config.js          # Expo preset + production console stripping
-├── src/                         # Web edition source code
-├── about.json                   # Remote creator profile & latest release metadata
-├── CHANGELOG.md                 # Full version release history
-├── docs/logo.svg                # Repository logo
-└── LICENSE                      # CC BY-NC-SA 4.0 license
+│   │   ├── components/               # BittyMascot, FolderPopup, SlideUpSheet, SpotlightTour,
+│   │   │                             # StartupSplashOverlay, BootUpWelcomeOverlay, UpdateOfferPopup,
+│   │   │                             # ThemeRevealOverlay, SettingsBottomSheet, ReleaseNotesSheet, etc.
+│   │   ├── config/                   # githubConfig.ts, tokens.ts
+│   │   ├── context/                  # ThemeContext.tsx, OverlayPortalContext.tsx
+│   │   ├── data/                     # courseIndex.ts & courses/ (8 languages, 128 units / 640 levels)
+│   │   ├── l10n/                     # strings.ts (bilingual id / en)
+│   │   ├── models/                   # types.ts
+│   │   ├── screens/                  # OnboardingScreen, HomeScreen, LearnScreen, LessonScreen,
+│   │   │                             # LeagueScreen, ProfileSettingsScreen
+│   │   ├── services/                 # audioService, sfxService, audioAssetMap, courseRepository,
+│   │   │                             # leagueService, notificationService, redeemService,
+│   │   │                             # remoteSyncService, storageService, kvStore
+│   │   ├── theme/                    # presets.ts (5 Dark + 4 Light), fonts.ts, typography.ts
+│   │   ├── utils/                    # lessonEngine, leagueEngine, folderMotion, bittyDialogue,
+│   │   │                             # redeemToken, redeemCodes, safeFetch, timeLocale
+│   │   └── core.native.test.ts       # Core unit tests (curricula, audio, SFX, sync, tokens)
+│   ├── App.tsx                       # Root shell, startup splash, boot-up, spring tabs & modals
+│   ├── app.config.ts                 # Expo Android config (dev.gueawan.bitloop, v1.6.1)
+│   ├── babel.config.js               # babel-preset-expo + production console stripping
+│   ├── index.ts                      # Expo entry point
+│   └── package.json
+│
+├── src/                              # Web Edition (React + TypeScript + Vite + Tailwind CSS)
+│   ├── components/                   # Reusable web UI, 3D folders, modals, Bitty companion
+│   ├── config/                       # GitHub raw URLs & creator token hashes
+│   ├── data/                         # Lazy-loaded 8-language curricula (16 units each)
+│   ├── l10n/                         # Bilingual web UI strings (id / en)
+│   ├── models/                       # Shared domain models
+│   ├── screens/                      # Welcome, LearningPath, Lesson, Onboarding, League, Account, Settings
+│   ├── services/                     # Voice/SFX, notifications, GitHub sync, storage, redeem
+│   ├── theme/                        # Tonal theme presets & font tokens
+│   ├── utils/                        # Game engine, folder physics, time locale, tests
+│   ├── App.tsx
+│   ├── index.css
+│   └── main.tsx
+├── public/
+│   ├── audio/                        # Web static audio assets & guide
+│   └── redeem.json                   # Sample event redeem payload
+├── scripts/                          # Icon & token helper CLI scripts
+├── index.html                        # Web app HTML entry
+├── vite.config.ts                    # Vite build config
+├── capacitor.config.json             # Legacy Capacitor config
+├── package.json                      # Web edition package manifest
+│
+├── docs/
+│   └── logo.svg                      # Repository studio logo
+├── about.json                        # Remote creator info & latest release metadata
+├── league.json                       # Weekly league season & tier metadata
+├── redeem.json                       # Public event redeem codes
+├── CHANGELOG.md                      # Full version release history
+├── BITTY_DIALOGUES.md                # Complete Bitty Indonesian voice script catalog
+├── README.md                         # Project documentation (English)
+├── README.id.md                      # Project documentation (Bahasa Indonesia)
+└── LICENSE                           # CC BY-NC-SA 4.0 license
 ```
 
 ## Development & Build Commands
