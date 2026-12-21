@@ -14,9 +14,9 @@
   </p>
 </div>
 
-Bitloop menyusun latihan koding ringkas ke dalam jalur belajar terstruktur, lengkap dengan soal kode interaktif, ringkasan sintaks, dan maskot pendamping bernama Bitty. Seluruh sistem berjalan *offline-first* langsung di perangkat pengguna—tanpa iklan, tanpa akun, dan tanpa API key.
+Bitloop menyusun latihan koding ringkas ke dalam jalur belajar terstruktur, lengkap dengan soal kode interaktif, ringkasan sintaks, dan maskot pendamping bernama Bitty. Seluruh sistem berjalan *offline-first* langsung di perangkat pengguna—tanpa iklan, tanpa akun, dan tanpa API key, iya tau ada aplikasi lain, tapi gw bikin ini buat semua orang tanpa harus langganan buat belajar koding jadi gak terkendala biaya langganan.
 
-Bitloop dikembangkan oleh **[@gueawan](https://github.com/gueawan)** dalam dua edisi di dalam repositori ini:
+Bitloop dikembangkan dalam dua edisi di dalam repositori ini:
 
 - **Bitloop Native (`bitloop-native/`, v1.6.1):** Aplikasi Android 100% Native berbasis **React Native + Expo** (tanpa WebView, ukuran APK `arm64-v8a` ringkas, animasi 60fps di UI thread lewat `react-native-reanimated`, mendukung **Android 7.0+ / API 24**).
 - **Bitloop Web (`src/`, v1.4.0):** Edisi browser ringan berbasis React, TypeScript, Vite, dan Tailwind CSS.
