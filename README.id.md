@@ -14,7 +14,7 @@
   </p>
 </div>
 
-Materi latihan di Bitloop disusun ke dalam jalur belajar (*learning path*) terstruktur, lengkap dengan kotak latihan ketik kode di dalam pelajaran, ringkasan sintaks, dan maskot pendamping bernama Bitty. Seluruh progres berjalan lokal di perangkat lewat `localStorage`, tanpa server backend, tanpa akun, dan tanpa API key. iya tau udah ada aplikasi yang sama tapi mereka perlu langganan buat dapat materi lengkap, atau mungkin iklan dan lain lain. Sedangkan gw bikin buat orang yang mau belajar koding tanpa terkendala biaya langganan, iya iya ini pakai AI buatnya tapi gak full AI ya, AI hanya membantu memeriksa logika sedangkan sebagian besar ku buat dan cek secara manual.
+Materi latihan di Bitloop disusun ke dalam jalur belajar (*learning path*) terstruktur, lengkap dengan kotak latihan ketik kode di dalam pelajaran, ringkasan sintaks, dan maskot pendamping bernama Bitty. Seluruh progres berjalan lokal di perangkat lewat `localStorage`, tanpa server backend, tanpa akun, dan tanpa API key. iya tau udah ada aplikasi yang sama tapi mereka perlu langganan buat dapat materi lengkap, atau mungkin iklan dan lain lain. Sedangkan gw bikin buat orang yang mau belajar koding tanpa terkendala biaya langganan, iya iya ini dibantu AI buatnya tapi gak full AI ya, AI hanya membantu memeriksa logika sedangkan sebagian besar ku buat dan cek secara manual.
 
 ## Fitur Utama & Detail Teknis
 
