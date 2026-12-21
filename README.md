@@ -14,155 +14,155 @@
   </p>
 </div>
 
-Bitloop menyusun latihan koding ringkas ke dalam jalur belajar terstruktur, lengkap dengan soal kode interaktif, ringkasan sintaks, dan maskot pendamping bernama Bitty. Seluruh sistem berjalan *offline-first* langsung di perangkat pengguna—tanpa iklan, tanpa akun, dan tanpa API key, iya tau ada aplikasi lain, tapi gw bikin ini buat semua orang tanpa harus langganan buat belajar koding jadi gak terkendala biaya langganan.
+Bitloop organizes bite-sized coding exercises into structured learning paths, complete with interactive code challenges, syntax summaries, and a companion mascot named Bitty. Everything runs *offline-first* right on your device—no ads, no accounts, and no API keys. Sure, other coding apps already exist, but I built this so anyone can learn to code without hitting a paywall or subscription barrier.
 
-Bitloop dikembangkan dalam dua edisi di dalam repositori ini:
+Bitloop is developed in two editions within this repository:
 
-- **Bitloop Native (`bitloop-native/`, v1.6.1):** Aplikasi Android 100% Native berbasis **React Native + Expo** (tanpa WebView, ukuran APK `arm64-v8a` ringkas, animasi 60fps di UI thread lewat `react-native-reanimated`, mendukung **Android 7.0+ / API 24**).
-- **Bitloop Web (`src/`, v1.4.0):** Edisi browser ringan berbasis React, TypeScript, Vite, dan Tailwind CSS.
+- **Bitloop Native (`bitloop-native/`, v1.6.1):** 100% Native Android app built with **React Native + Expo** (zero WebView, compact `arm64-v8a` APK, 60fps UI-thread animations via `react-native-reanimated`, supporting **Android 7.0+ / API 24**).
+- **Bitloop Web (`src/`, v1.4.0):** Lightweight browser edition built with React, TypeScript, Vite, and Tailwind CSS.
 
-## Unduh & Pasang (Android)
+## Download & Install (Android)
 
-1. Buka [GitHub Releases](https://github.com/gueawan/Bitloop/releases/latest) dan unduh **`Bitloop-Native-v1.6.1.apk`**.
-2. Buka file `.apk` yang sudah diunduh pada ponsel Android 7.0+ milikmu, lalu izinkan pemasangan dari browser atau manajer file jika diminta.
-3. Pembaruan versi berikutnya dicek otomatis saat aplikasi dibuka melalui GitHub Releases dan langsung mengarah ke unduhan `.apk` terbaru lewat tombol **Update Sekarang**.
+1. Open [GitHub Releases](https://github.com/gueawan/Bitloop/releases/latest) and download **`Bitloop-Native-v1.6.1.apk`**.
+2. Open the downloaded `.apk` file on your Android 7.0+ phone and allow installation from your browser or file manager if prompted.
+3. Future updates are checked automatically on launch via GitHub Releases and link straight to the latest `.apk` download via the **Update Now** button.
 
-## Fitur Utama
+## Key Features
 
-### Kurikulum & Latihan Interaktif
-- **8 Bahasa Pemrograman:** Python, JavaScript, TypeScript, C++, HTML & CSS, Java, SQL, dan Go.
-- **128 Unit / 640 Level:** 16 unit bertahap per bahasa yang dibagi ke dalam 4 Bagian (`Bagian 1` sampai `Bagian 4`, 4 unit per bagian, 5 pelajaran per unit) dan ditutup dengan Ujian Akhir di Unit 16, lengkap dengan 128 catatan Ringkasan Sintaks.
-- **8 Tipe Latihan Gamifikasi:** Susun blok kode dengan animasi *spring pop* (`arrange_blocks`), isi bagian kosong (`fill_blank`), cari & perbaiki bug (`bug_hunter`), cocokkan pasangan (`match_pairs`), ketik kode dengan tombol simbol cepat (`type_code`), tebak keluaran (`predict_output`), pilih beberapa jawaban (`multi_select`), serta benar/salah (`true_false`), lengkap dengan diagnosis kesalahan (`Penyebab Salah`).
+### Curriculum & Interactive Exercises
+- **8 Programming Languages:** Python, JavaScript, TypeScript, C++, HTML & CSS, Java, SQL, and Go.
+- **128 Units / 640 Levels:** 16 progressive units per language split into 4 Sections (`Section 1` through `Section 4`, 4 units per section, 5 lessons per unit) culminating in a Final Exam at Unit 16, backed by 128 Syntax Summary notes.
+- **8 Gamified Exercise Types:** Arrange code blocks with *spring pop* animation (`arrange_blocks`), fill in the blank (`fill_blank`), find & fix bugs (`bug_hunter`), match pairs (`match_pairs`), type code with quick-symbol keys (`type_code`), predict output (`predict_output`), multi-select (`multi_select`), and true/false (`true_false`), complete with mistake diagnostics.
 
-### Maskot Bitty, Suara & Efek Suara (SFX) Instan
-- **Animasi Mulut Berbicara Organik:** Mulut Bitty bergerak halus mengikuti ritme suara secara *real-time* di GPU, disertai pantulan bicara tipis, kemiringan kepala, dan kedipan mata berkala dengan 3 kepribadian (`Normal`, `Sinis`, `Menggoda`).
-- **Klip Suara Lokal (`.mp3`):** 77 klip suara Bitty berbahasa Indonesia bawaan satu kanal yang anti-tumpang-tindih (otomatis senyap saat bahasa aktif non-Indonesia, lengkap dengan tombol bisu sekali ketuk).
-- **17 Efek Suara Interaksi (SFX) *Preloaded*:** Aset `.wav` ringan yang langsung dimuat saat aplikasi dibuka (`0ms` jeda) untuk ketuk tombol, pindah tab, buka/tutup folder, *bottom sheet*, sakelar ON/OFF, ganti tema, sapaan Bitty, pilih/lepas balok kuis, kombo, jawaban salah, hadiah, hingga selesai level—diatur lewat *slider* Volume SFX 60fps di UI thread.
+### Bitty Mascot, Voice & Instant Sound Effects (SFX)
+- **Organic Talking Mouth Animation:** Bitty's mouth moves smoothly in real time with voice rhythm on the GPU, paired with subtle speech bounce, head tilt, periodic blinking, and 3 personalities (`Normal`, `Sarcastic`, `Playful`).
+- **Local Voice Clips (`.mp3`):** 77 built-in Indonesian Bitty voice clips on a single non-overlapping audio channel (auto-muted when non-Indonesian is selected, plus a one-tap mute toggle).
+- **17 *Preloaded* Interaction SFX:** Lightweight `.wav` assets preloaded at startup (`0ms` latency) for button taps, tab switches, folder open/close, bottom sheets, ON/OFF toggles, theme switches, Bitty boops, quiz block pick/remove, combos, wrong answers, rewards, and level completion—controlled by a 60fps UI-thread SFX Volume slider.
 
-### Antarmuka Android Native 60fps & Personalisasi
-- **9 Tema Material 3:** 5 tema Gelap (`Sakura Latte`, `Ocean Slate`, `Midnight Forest`, `Soft Violet`, `Warm Amber`) dan 4 tema Terang kontras tinggi (`Paper Sage`, `Crisp Mono`, `Berry Cream`, `Oat Caramel`) dengan transisi gelombang radial instan tanpa blur serta *system bar* transparan *edge-to-edge*.
-- **Animasi Murni di UI Thread:** Perpindahan tab geser arah dengan *spring bounce* halus, popup folder 3D dengan kliping bibir saku (`Daftar Kursus` & `Ringkasan Sintaks`), kartu detail level mulus, animasi sambutan terminal pasca-onboarding, serta Guided Tour 6 langkah yang ringan.
-- **Tipografi & Bahasa:** Deteksi bahasa perangkat otomatis (`Otomatis`, `Bahasa Indonesia`, `English`), 4 pilihan font antarmuka (`Plus Jakarta Sans`, `Inter`, `Nunito`, `Ikuti Perangkat`), serta pengaturan Ukuran Font Kode (`Kecil 13`, `Sedang 15`, `Besar 18`, `Sistem`) yang aktif di seluruh blok kuis dan ringkasan sintaks.
-- **Kustomisasi & Progres:** 19 lencana pencapaian, Studio Avatar SVG, sistem 5 nyawa dengan regenerasi (30 menit per nyawa), petunjuk (*Clue*) tak terbatas, target belajar harian (5/10/15 menit), notifikasi pengingat lokal, tukar kode hadiah kriptografis offline + `redeem.json` GitHub, serta ekspor/impor cadangan progres `.json`.
-- **Liga Mingguan Tanpa Akun:** Papan peringkat Top 15 mingguan *real-time* via Firebase Realtime Database REST API dengan ID perangkat anonim, *cache* offline lokal, dan antrean kirim ulang XP tertunda.
+### 60fps Native Android UI & Personalization
+- **9 Material 3 Themes:** 5 Dark themes (`Sakura Latte`, `Ocean Slate`, `Midnight Forest`, `Soft Violet`, `Warm Amber`) and 4 high-contrast Light themes (`Paper Sage`, `Crisp Mono`, `Berry Cream`, `Oat Caramel`) with instant radial wave transitions (no heavy blur) and transparent *edge-to-edge* system bars.
+- **Pure UI-Thread Animations:** Directional tab transitions with smooth spring bounce, 3D folder popups with pocket-lip clipping (`Course List` & `Syntax Summary`), smooth level detail cards, post-onboarding terminal welcome animation, and a lightweight 6-step Guided Tour.
+- **Typography & Localization:** Automatic device language detection (`Auto`, `Bahasa Indonesia`, `English`), 4 UI font choices (`Plus Jakarta Sans`, `Inter`, `Nunito`, `System Default`), and Code Font Size settings (`Small 13`, `Medium 15`, `Large 18`, `System`) applied across all quiz blocks and syntax summaries.
+- **Customization & Progress:** 19 achievement badges, SVG Avatar Studio, 5-heart system with regeneration (30 minutes per heart), unlimited Clues, daily study goals (5/10/15 minutes), local reminder notifications, offline cryptographic redeem tokens + GitHub `redeem.json`, and `.json` progress backup export/import.
+- **Account-Free Weekly League:** Real-time Top 15 weekly leaderboard via Firebase Realtime Database REST API using an anonymous device ID, local offline cache, and pending XP retry queue.
 
-## Teknologi yang Digunakan
+## Tech Stack
 
-### Edisi Android Native (`bitloop-native/`)
+### Android Native Edition (`bitloop-native/`)
 - **Runtime & UI:** React Native 0.88, Expo SDK 58, TypeScript, `react-native-reanimated`, `react-native-gesture-handler`, `react-native-svg`, `react-native-safe-area-context`
-- **Fitur Native:** `expo-audio`, `expo-haptics`, `expo-notifications`, `expo-font`, `expo-localization`, `expo-crypto`, `@react-native-async-storage/async-storage`
-- **CI/CD:** GitHub Actions (`.github/workflows/build-native-apk.yml`) otomatis membangun `Bitloop-Native-v*.apk` (`arm64-v8a`, `minSdkVersion 24`) dan merilisnya langsung ke GitHub Releases pada setiap tag `v*`.
+- **Native Capabilities:** `expo-audio`, `expo-haptics`, `expo-notifications`, `expo-font`, `expo-localization`, `expo-crypto`, `@react-native-async-storage/async-storage`
+- **CI/CD:** GitHub Actions (`.github/workflows/build-native-apk.yml`) automatically builds `Bitloop-Native-v*.apk` (`arm64-v8a`, `minSdkVersion 24`) and publishes it directly to GitHub Releases on every `v*` tag.
 
-### Edisi Web (`src/`)
+### Web Edition (`src/`)
 - **UI & Build:** React 19, TypeScript, Vite, Tailwind CSS 4, `lucide-react`
 
-## Struktur Proyek
+## Project Structure
 
 ```text
 .
 ├── .github/workflows/
-│   ├── build-native-apk.yml          # Build Release APK & rilis otomatis ke GitHub Releases (v*)
-│   └── build-apk.yml                 # Workflow APK Capacitor WebView lama
+│   ├── build-native-apk.yml          # Build Release APK & auto-publish to GitHub Releases (v*)
+│   └── build-apk.yml                 # Legacy Capacitor WebView APK workflow
 │
-├── bitloop-native/                   # Edisi Android Native (React Native + Expo, v1.6.1)
+├── bitloop-native/                   # Android Native Edition (React Native + Expo, v1.6.1)
 │   ├── assets/
 │   │   ├── audio/
-│   │   │   ├── bitty/                # 77 klip suara .mp3 Bitty Bahasa Indonesia
-│   │   │   └── sfx/                  # 17 aset .wav SFX interaksi preloaded
-│   │   ├── icon.png                  # Ikon aplikasi & adaptive icon
-│   │   └── splash-icon.png           # Aset splash screen native
+│   │   │   ├── bitty/                # 77 Indonesian Bitty .mp3 voice clips
+│   │   │   └── sfx/                  # 17 preloaded interaction .wav SFX assets
+│   │   ├── icon.png                  # App icon & adaptive icon
+│   │   └── splash-icon.png           # Native splash screen asset
 │   ├── plugins/
-│   │   ├── withMinSdk24.js           # Mengunci batas minimal Android 7.0+ (API 24)
-│   │   ├── withTransparentNavBar.js  # Gaya system bar transparan edge-to-edge
-│   │   ├── withReleaseDebugSigning.js# Konfigurasi signing Release APK
-│   │   └── withMavenMirror.js        # Mirror Google Maven untuk kestabilan build CI
+│   │   ├── withMinSdk24.js           # Locks minimum Android 7.0+ (API 24)
+│   │   ├── withTransparentNavBar.js  # Edge-to-edge transparent system bars
+│   │   ├── withReleaseDebugSigning.js# Release APK signing configuration
+│   │   └── withMavenMirror.js        # Google Maven mirror for CI build stability
 │   ├── src/
 │   │   ├── components/               # BittyMascot, FolderPopup, SlideUpSheet, SpotlightTour,
 │   │   │                             # StartupSplashOverlay, BootUpWelcomeOverlay, UpdateOfferPopup,
-│   │   │                             # ThemeRevealOverlay, SettingsBottomSheet, ReleaseNotesSheet, dll.
+│   │   │                             # ThemeRevealOverlay, SettingsBottomSheet, ReleaseNotesSheet, etc.
 │   │   ├── config/                   # githubConfig.ts, tokens.ts
 │   │   ├── context/                  # ThemeContext.tsx, OverlayPortalContext.tsx
-│   │   ├── data/                     # courseIndex.ts & courses/ (8 bahasa, 128 unit / 640 level)
-│   │   ├── l10n/                     # strings.ts (dwibahasa id / en)
+│   │   ├── data/                     # courseIndex.ts & courses/ (8 languages, 128 units / 640 levels)
+│   │   ├── l10n/                     # strings.ts (bilingual id / en)
 │   │   ├── models/                   # types.ts
 │   │   ├── screens/                  # OnboardingScreen, HomeScreen, LearnScreen, LessonScreen,
 │   │   │                             # LeagueScreen, ProfileSettingsScreen
 │   │   ├── services/                 # audioService, sfxService, audioAssetMap, courseRepository,
 │   │   │                             # leagueService, notificationService, redeemService,
 │   │   │                             # remoteSyncService, storageService, kvStore
-│   │   ├── theme/                    # presets.ts (5 Gelap + 4 Terang), fonts.ts, typography.ts
+│   │   ├── theme/                    # presets.ts (5 Dark + 4 Light), fonts.ts, typography.ts
 │   │   ├── utils/                    # lessonEngine, leagueEngine, folderMotion, bittyDialogue,
 │   │   │                             # redeemToken, redeemCodes, safeFetch, timeLocale
-│   │   └── core.native.test.ts       # Unit test inti (kurikulum, audio, SFX, sinkronisasi, token)
-│   ├── App.tsx                       # Shell utama, startup splash, boot-up, spring tabs & modal
-│   ├── app.config.ts                 # Konfigurasi Expo Android (dev.gueawan.bitloop, v1.6.1)
-│   ├── babel.config.js               # babel-preset-expo + pembersihan console di produksi
-│   ├── index.ts                      # Entry point Expo
+│   │   └── core.native.test.ts       # Core unit tests (curriculum, audio, SFX, sync, tokens)
+│   ├── App.tsx                       # Main shell, startup splash, boot-up, spring tabs & modals
+│   ├── app.config.ts                 # Expo Android config (dev.gueawan.bitloop, v1.6.1)
+│   ├── babel.config.js               # babel-preset-expo + production console stripping
+│   ├── index.ts                      # Expo entry point
 │   └── package.json
 │
-├── src/                              # Edisi Web (React + TypeScript + Vite + Tailwind CSS)
-│   ├── components/                   # Komponen UI web, folder 3D, modal, pendamping Bitty
-│   ├── config/                       # URL raw GitHub & hash token kreator
-│   ├── data/                         # Kurikulum 8 bahasa lazy-loaded (16 unit per bahasa)
-│   ├── l10n/                         # String UI web dwibahasa (id / en)
-│   ├── models/                       # Model domain bersama
+├── src/                              # Web Edition (React + TypeScript + Vite + Tailwind CSS)
+│   ├── components/                   # Web UI components, 3D folders, modals, Bitty companion
+│   ├── config/                       # Raw GitHub URLs & creator token hashes
+│   ├── data/                         # Lazy-loaded 8-language curriculum (16 units per language)
+│   ├── l10n/                         # Bilingual web UI strings (id / en)
+│   ├── models/                       # Shared domain models
 │   ├── screens/                      # Welcome, LearningPath, Lesson, Onboarding, League, Account, Settings
-│   ├── services/                     # Suara/SFX, notifikasi, sinkronisasi GitHub, penyimpanan, redeem
-│   ├── theme/                        # Preset tema tonal & token font
-│   ├── utils/                        # Mesin kuis, fisika folder, lokalisasi waktu, unit test
+│   ├── services/                     # Audio/SFX, notifications, GitHub sync, storage, redeem
+│   ├── theme/                        # Tonal theme presets & font tokens
+│   ├── utils/                        # Quiz engine, folder physics, time localization, unit tests
 │   ├── App.tsx
 │   ├── index.css
 │   └── main.tsx
 ├── public/
-│   ├── audio/                        # Aset audio statis web & panduan
-│   └── redeem.json                   # Contoh payload kode tukar acara
-├── scripts/                          # Skrip CLI bantu ikon & token
-├── index.html                        # Entry HTML aplikasi web
-├── vite.config.ts                    # Konfigurasi build Vite
-├── capacitor.config.json             # Konfigurasi Capacitor lama
-├── package.json                      # Manifes paket edisi web
+│   ├── audio/                        # Static web audio assets & guide
+│   └── redeem.json                   # Sample event redeem payload
+├── scripts/                          # CLI helper scripts for icons & tokens
+├── index.html                        # Web app HTML entry
+├── vite.config.ts                    # Vite build config
+├── capacitor.config.json             # Legacy Capacitor config
+├── package.json                      # Web edition package manifest
 │
 ├── docs/
-│   └── logo.svg                      # Logo studio repositori
-├── about.json                        # Info kreator jarak jauh & metadata rilis terbaru
-├── league.json                       # Metadata musim & kasta liga mingguan
-├── redeem.json                       # Kode tukar acara publik
-├── CHANGELOG.md                      # Riwayat rilis versi lengkap
-├── BITTY_DIALOGUES.md                # Katalog lengkap naskah suara Bitty Bahasa Indonesia
-├── README.md                         # Dokumentasi proyek (English)
-├── README.id.md                      # Dokumentasi proyek (Bahasa Indonesia)
-└── LICENSE                           # Lisensi CC BY-NC-SA 4.0
+│   └── logo.svg                      # Repository studio logo
+├── about.json                        # Remote creator info & latest release metadata
+├── league.json                       # Weekly league season & tier metadata
+├── redeem.json                       # Public event redeem codes
+├── CHANGELOG.md                      # Full release history
+├── BITTY_DIALOGUES.md                # Full Indonesian Bitty voice script catalog
+├── README.md                         # Project documentation (English)
+├── README.id.md                      # Project documentation (Bahasa Indonesia)
+└── LICENSE                           # CC BY-NC-SA 4.0 License
 ```
 
-## Perintah Pengembangan & Build
+## Development & Build Commands
 
 ### Bitloop Native (`bitloop-native/`)
 
 ```bash
 cd bitloop-native
 
-# Pasang dependensi
+# Install dependencies
 npm install
 
-# Jalankan dev server Expo (lokal atau tunnel untuk Expo Go)
+# Start Expo dev server (local or tunnel for Expo Go)
 npx expo start
 npx expo start --tunnel
 
-# Cek TypeScript & jalankan unit test inti
+# Type-check & run core unit tests
 npx tsc --noEmit
 npx tsx --test src/core.native.test.ts
 
-# Verifikasi bundle produksi Android Hermes
+# Verify Android Hermes production bundle
 NODE_ENV=production npx expo export --platform android
 ```
 
-### Build Release APK via Cloud (GitHub Actions)
+### Cloud Release APK Build (GitHub Actions)
 
-Tidak perlu memasang Android Studio secara lokal:
-- Push tag versi berformat `v*` (misalnya `v1.6.1`) untuk memicu **Build Bitloop Native Android APK** (`.github/workflows/build-native-apk.yml`), yang langsung membangun `Bitloop-Native-v1.6.1.apk` dan menempelkannya otomatis ke GitHub Release terkait.
-- Atau jalankan workflow secara manual dari tab **Actions** lewat tombol **Run workflow** untuk mengunduh artefak APK.
+No local Android Studio installation required:
+- Push a version tag matching `v*` (e.g., `v1.6.1`) to trigger **Build Bitloop Native Android APK** (`.github/workflows/build-native-apk.yml`), which builds `Bitloop-Native-v1.6.1.apk` and attaches it automatically to the corresponding GitHub Release.
+- Or trigger the workflow manually from the **Actions** tab via **Run workflow** to download the APK artifact.
 
-### Bitloop Web (Root Repositori)
+### Bitloop Web (Repository Root)
 
 ```bash
 npm install
@@ -171,13 +171,13 @@ npm run lint
 npm run build
 ```
 
-## Lisensi & Aturan Penggunaan
+## License & Usage Terms
 
-Bitloop dilisensikan di bawah [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](LICENSE). Hak Cipta (c) 2026 [@gueawan](https://github.com/gueawan). Lisensi ini mencakup seluruh kode sumber, materi kurikulum, serta aset visual dan audio di dalam repositori ini.
+Bitloop is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](LICENSE). Copyright (c) 2026 [@gueawan](https://github.com/gueawan). This license covers all source code, curriculum materials, and visual/audio assets in this repository.
 
-| Diperbolehkan | Dilarang |
+| Allowed | Not Allowed |
 | --- | --- |
-| Menggunakan aplikasi secara gratis untuk belajar mandiri, sekolah, atau kuliah. | **Penggunaan komersial:** Menjual aplikasi, distribusi berbayar, menyisipkan iklan, *paywall*, atau langganan, membundel ke dalam kursus/bootcamp berbayar, maupun memakainya untuk layanan bisnis/monetisasi tanpa izin tertulis dari pembuat. |
-| Membaca, memeriksa, dan mempelajari seluruh kode sumber. | **Distribusi sumber tertutup (*closed-source*):** Memodifikasi Bitloop lalu merilis APK atau versi web sambil menyembunyikan kode sumber hasil modifikasinya. |
-| Melakukan *fork*, memodifikasi, menambah fitur, atau mengadaptasi kode untuk proyek non-komersial. | **Menghapus atribusi atau mengklaim ulang:** Menghapus nama pembuat asli maupun file lisensi, atau mengklaim Bitloop sebagai karya asli sendiri. |
-| Mendistribusikan ulang atau men-deploy versi modifikasi ke publik, selama seluruh kode sumber modifikasinya tetap terbuka di bawah lisensi `CC BY-NC-SA 4.0` yang sama serta mencantumkan kredit pembuat asli (`@gueawan`) dengan tautan ke [repositori asli](https://github.com/gueawan/Bitloop). | **Mengubah lisensi:** Mengganti lisensi *fork* atau karya turunan ke lisensi yang lebih permisif (seperti MIT) maupun lisensi proprietary. |
+| Use the app for free for self-study, school, or university coursework. | **Commercial use:** Selling the app, paid distribution, injecting ads, paywalls, or subscriptions, bundling it into paid courses/bootcamps, or using it for business/monetized services without written permission from the author. |
+| Read, inspect, and learn from the entire source code. | **Closed-source distribution:** Modifying Bitloop and releasing an APK or web build while hiding the modified source code. |
+| Fork, modify, add features, or adapt the code for non-commercial projects. | **Removing attribution or claiming ownership:** Removing the original author's name or license file, or claiming Bitloop as your own original work. |
+| Redistribute or deploy modified versions publicly, as long as all modified source code remains open under the same `CC BY-NC-SA 4.0` license and credits the original author (`@gueawan`) with a link to the [original repository](https://github.com/gueawan/Bitloop). | **Changing the license:** Switching the license of a fork or derivative work to a more permissive license (such as MIT) or a proprietary license. |
